@@ -60,7 +60,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
     <header class="head">
       <Logo />
       <ProviderPill :busy="running" :label="running ? t('{0} is generating…', [app.settings.provider === 'codex' ? 'Codex' : 'Claude']) : ''">
-        <span v-if="running" class="tok">{{ app.gen.chars.toLocaleString(uiLocale()) }} {{ t('chars ·') }} {{ secs }} s</span>
+        <span v-if="running" class="tok">{{ t('{0} chars · {1} s', [app.gen.chars.toLocaleString(uiLocale()), secs]) }}</span>
       </ProviderPill>
     </header>
 
@@ -106,7 +106,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
         </template>
 
         <div v-if="failed" class="card err">
-          <strong>{{ t('Couldn\'t') }} {{ app.gen.mode === 'refinePlan' ? t('revise') : t('generate') }} {{ t('the plan') }}</strong>
+          <strong>{{ app.gen.mode === 'refinePlan' ? t('Couldn\'t revise the plan') : t('Couldn\'t generate the plan') }}</strong>
           <p>{{ app.gen.error }}</p>
           <div class="row">
             <UiButton variant="primary" size="sm" @click="retry">{{ app.gen.mode === 'refinePlan' ? 'OK' : t('Try again') }}</UiButton>
@@ -144,7 +144,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
             <button class="mod-head" :aria-expanded="expanded.has(i)" @click="toggle(i)">
               <Gem :index="i" :size="44" />
               <div class="mod-t">
-                <span class="label sm">{{ t('Module') }} {{ i + 1 }}<template v-if="m.week"> {{ t('· Week') }} {{ m.week }}</template></span>
+                <span class="label sm">{{ m.week ? t('Module {0} · Week {1}', [i + 1, m.week]) : t('Module {0}', [i + 1]) }}</span>
                 <span class="mt">{{ m.title }}</span>
                 <span class="ms">{{ summarizeModule(m) }}</span>
               </div>
@@ -161,7 +161,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
                   <div class="lf">{{ l.focus }}</div>
                 </div>
                 <UiButton v-if="l.status === 'done' || l.status === 'current'" size="sm" :to="`/lesson/${l.id}`">
-                  {{ l.status === 'done' ? t('Review') : 'Start' }}
+                  {{ l.status === 'done' ? t('Review') : t('Start') }}
                 </UiButton>
               </div>
             </div>

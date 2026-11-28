@@ -27,7 +27,11 @@ describe('interfaceLanguage', () => {
     expect(interfaceLanguage('PL-pl')).toBe('pl')
   })
 
-  it.each(['fr-CA', null, ''])('uses English for an unsupported preference %j', (locale) => {
+  it.each([['pt-BR', 'pt'], ['zh-Hans-CN', 'zh'], ['ja-JP', 'ja'], ['uk-UA', 'uk']])('uses the base language for %s', (locale, language) => {
+    expect(interfaceLanguage(locale)).toBe(language)
+  })
+
+  it.each(['fi-FI', null, ''])('uses English for an unsupported preference %j', (locale) => {
     expect(interfaceLanguage(locale)).toBe('en')
   })
 })

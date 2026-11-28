@@ -36,7 +36,7 @@ const progress = computed(() => {
   <main class="preparation">
     <UiCard v-if="loading" class="status-card">
       <Gem :index="moduleIndex" :size="72" glow />
-      <h1>{{ providerName }} {{ t('is preparing your lesson') }}</h1>
+      <h1>{{ t('{0} is preparing your lesson', [providerName]) }}</h1>
       <p v-if="title" class="lesson-title">{{ title }}</p>
       <div class="generation" role="status">
         <UiSpinner size="sm" />

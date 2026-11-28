@@ -36,7 +36,8 @@ the official CLI, so there is no API key to set up and no per-token bill.
 - **Flashcards** with spaced repetition. Your mistakes are added to the deck automatically.
 - **"Ask Claude"**: a chat about the current exercise.
 - **Local dictation** with Faster Whisper: speak your answers instead of typing them.
-- **English and Polish** interface. Thinkling picks your system or browser language on first launch, and new AI
+- Interface in **12 languages**: English, German, Spanish, French, Italian, Polish, Portuguese, Russian,
+  Ukrainian, Japanese, Korean and Chinese (Simplified). Thinkling picks your system or browser language on first launch, and new AI
   responses follow it. Change it any time under **Settings → Language**.
 
 ## Quick start
@@ -197,8 +198,8 @@ terminal in the sandbox and can change which binary the app runs.
 Run `npm run typecheck` to check the Vue, server and Electron TypeScript sources. The production build emits the
 renderer to `dist/` and the Node and Electron entry points to `dist-node/`.
 
-Interface strings use English source messages in `t()`. Add their Polish translations to
-[`src/locales/pl.ts`](src/locales/pl.ts).
+Interface strings use English source messages in `t()`. Add their translations to every catalog in
+[`src/locales/`](src/locales/); `tests/unit/locales.test.ts` lists any message a catalog is missing.
 
 ### Tests
 

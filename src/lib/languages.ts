@@ -1,7 +1,18 @@
 export const DEFAULT_LOCALE = 'en'
+/** Languages the interface is translated into, labelled in their own language. */
 export const INTERFACE_LANGUAGES = [
   { value: 'en', label: 'English' },
+  { value: 'de', label: 'Deutsch' },
+  { value: 'es', label: 'Español' },
+  { value: 'fr', label: 'Français' },
+  { value: 'it', label: 'Italiano' },
   { value: 'pl', label: 'Polski' },
+  { value: 'pt', label: 'Português' },
+  { value: 'ru', label: 'Русский' },
+  { value: 'uk', label: 'Українська' },
+  { value: 'ja', label: '日本語' },
+  { value: 'ko', label: '한국어' },
+  { value: 'zh', label: '中文' },
 ] as const
 
 export type InterfaceLanguage = (typeof INTERFACE_LANGUAGES)[number]['value']

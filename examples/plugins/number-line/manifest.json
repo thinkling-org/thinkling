@@ -11,5 +11,17 @@
     "schema": "exercise-schema.json",
     "instructions": "exercise.md"
   },
-  "locales": { "pl": "locales/pl.json" }
+  "locales": {
+    "de": "locales/de.json",
+    "es": "locales/es.json",
+    "fr": "locales/fr.json",
+    "it": "locales/it.json",
+    "ja": "locales/ja.json",
+    "ko": "locales/ko.json",
+    "pl": "locales/pl.json",
+    "pt": "locales/pt.json",
+    "ru": "locales/ru.json",
+    "uk": "locales/uk.json",
+    "zh": "locales/zh.json"
+  }
 }

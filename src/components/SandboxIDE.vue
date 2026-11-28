@@ -224,9 +224,9 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
           </template>
         </div>
         <div v-if="panel === 'review'" class="list">
-          <span v-if="busy" class="muted">{{ providerName }} {{ t('is reviewing…') }}</span>
+          <span v-if="busy" class="muted">{{ t('{0} is reviewing…', [providerName]) }}</span>
           <Markdown v-else-if="review?.summary" :src="review.summary" class="review" />
-          <span v-else class="muted">{{ t('Review appears after you choose “Check with') }} {{ providerName }}”.</span>
+          <span v-else class="muted">{{ t('Review appears after you choose “Check with {0}”.', [providerName]) }}</span>
         </div>
       </div>
     </div>

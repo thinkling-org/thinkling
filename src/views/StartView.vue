@@ -54,7 +54,7 @@ function start() {
         </div>
 
         <div v-if="app.plan" class="warn">
-          {{ t('You already have the plan “') }}{{ app.plan.title }}{{ t('”. A new plan replaces it and keeps your XP, streak and flashcards.') }}
+          {{ t('You already have the plan “{0}”. A new plan replaces it and keeps your XP, streak and flashcards.', [app.plan.title]) }}
           <RouterLink to="/path">{{ t('Back to the learning path') }}</RouterLink>
         </div>
 

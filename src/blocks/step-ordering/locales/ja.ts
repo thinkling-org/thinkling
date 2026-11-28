@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "ステップを正しい順に並べる",
+  "Your order": "あなたの並び順",
+  "right position": "正しい位置",
+  "wrong position": "間違った位置",
+  "Undo: {0}": "元に戻す：{0}",
+  "Empty slot": "空き枠",
+  "Blocks · click to add": "ブロック · クリックで追加",
+  "Blocks to arrange": "並べるブロック",
+  "Start over": "やり直す",
+  "Revise": "修正する",
+  "Check": "チェック",
+  "Ready? Click Check.": "準備ができたら「チェック」をクリック。",
+  "Click a block to append it. Click a placed block to undo it.": "ブロックをクリックすると末尾に追加されます。置いたブロックをクリックすると取り消せます。",
+  "Good work. Every step is in the right position.": "よくできました。すべてのステップが正しい位置にあります。",
+  "{0} of {1} steps are in the right position.": "{1} 個中 {0} 個のステップが正しい位置にあります。",
+  "All steps are placed. Check your order.": "すべてのステップを置きました。並び順をチェックしましょう。",
+}

@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "단계를 순서대로 놓기",
+  "Your order": "내 순서",
+  "right position": "올바른 위치",
+  "wrong position": "잘못된 위치",
+  "Undo: {0}": "되돌리기: {0}",
+  "Empty slot": "빈 칸",
+  "Blocks · click to add": "블록 · 클릭해서 추가",
+  "Blocks to arrange": "배열할 블록",
+  "Start over": "다시 시작",
+  "Revise": "고치기",
+  "Check": "확인",
+  "Ready? Click Check.": "다 됐나요? 확인을 누르세요.",
+  "Click a block to append it. Click a placed block to undo it.": "블록을 누르면 끝에 추가돼요. 놓은 블록을 누르면 되돌려요.",
+  "Good work. Every step is in the right position.": "잘했어요. 모든 단계가 제자리에 있어요.",
+  "{0} of {1} steps are in the right position.": "{1}개 중 {0}개 단계가 제자리에 있어요.",
+  "All steps are placed. Check your order.": "모든 단계를 놓았어요. 순서를 확인하세요.",
+}

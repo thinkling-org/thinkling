@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "Расставьте шаги по порядку",
+  "Your order": "Ваш порядок",
+  "right position": "на своём месте",
+  "wrong position": "не на своём месте",
+  "Undo: {0}": "Отменить: {0}",
+  "Empty slot": "Пустое место",
+  "Blocks · click to add": "Блоки · нажмите, чтобы добавить",
+  "Blocks to arrange": "Блоки для расстановки",
+  "Start over": "Начать заново",
+  "Revise": "Исправить",
+  "Check": "Проверить",
+  "Ready? Click Check.": "Готово? Нажмите «Проверить».",
+  "Click a block to append it. Click a placed block to undo it.": "Нажмите на блок, чтобы добавить его в конец. Нажмите на поставленный блок, чтобы убрать его.",
+  "Good work. Every step is in the right position.": "Отлично. Все шаги на своих местах.",
+  "{0} of {1} steps are in the right position.": "На своём месте шагов: {0} из {1}.",
+  "All steps are placed. Check your order.": "Все шаги расставлены. Проверьте порядок.",
+}

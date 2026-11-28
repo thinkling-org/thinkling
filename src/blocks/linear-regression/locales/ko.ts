@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "데이터에 직선 맞추기",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "적합 그래프. 가로축: {0}. 세로축: {1}.",
+  "Legend": "범례",
+  "Observation": "관측값",
+  "Fitted line": "맞춘 직선",
+  "Prediction error": "예측 오차",
+  "Slope": "기울기",
+  "Height at x =": "높이 · x =",
+  "{0} at x = {1}": "x = {1}일 때 {0}",
+  "Show best fit": "최적 직선 보기",
+  "Mean squared error": "평균 제곱 오차",
+  "Show data and predictions": "데이터와 예측 보기",
+  "Prediction": "예측",
+  "Difference": "차이",
+}

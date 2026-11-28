@@ -44,9 +44,7 @@ export default {
   "not checked yet": "jeszcze nie sprawdzony",
   "· cost": "· koszt",
   "All goals met throughout the run.": "Wszystkie cele spełnione przez cały przebieg.",
-  "There is also": "Istnieje jeszcze",
-  "one other configuration": "jedno inne ustawienie",
-  "{0} other configurations": "{0} inne ustawienia",
-  "that passes. Find the other options and compare them.": ", które też przechodzi. Znajdź je i zastanów się, czym się różnią.",
+  "One other configuration also passes. Find it and compare the options.": "Jeszcze jedno ustawienie też przechodzi. Znajdź je i zastanów się, czym się różnią.",
+  "{0} other configurations also pass. Find them and compare the options.": "Inne ustawienia też przechodzą (jeszcze {0}). Znajdź je i zastanów się, czym się różnią.",
   "Hint": "Podpowiedź",
 }

@@ -29,7 +29,7 @@ const emit = defineEmits(['close', 'retry'])
     </div>
     <div v-else class="card trace-status" role="status">
       <UiSpinner />
-      <span>{{ providerName }} {{ t('is tracing the code…') }} {{ progress?.chars || 0 }} {{ t('chars') }}</span>
+      <span>{{ t('{0} is tracing the code… {1} chars', [providerName, progress?.chars || 0]) }}</span>
     </div>
   </section>
 </template>

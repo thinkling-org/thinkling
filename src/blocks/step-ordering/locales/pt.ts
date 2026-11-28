@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "Coloque os passos em ordem",
+  "Your order": "Sua ordem",
+  "right position": "posição certa",
+  "wrong position": "posição errada",
+  "Undo: {0}": "Desfazer: {0}",
+  "Empty slot": "Espaço vazio",
+  "Blocks · click to add": "Blocos · clique para adicionar",
+  "Blocks to arrange": "Blocos para ordenar",
+  "Start over": "Recomeçar",
+  "Revise": "Corrigir",
+  "Check": "Verificar",
+  "Ready? Click Check.": "Pronto? Clique em Verificar.",
+  "Click a block to append it. Click a placed block to undo it.": "Clique em um bloco para adicioná-lo ao final. Clique em um bloco colocado para desfazer.",
+  "Good work. Every step is in the right position.": "Bom trabalho. Todos os passos estão na posição certa.",
+  "{0} of {1} steps are in the right position.": "{0} de {1} passos estão na posição certa.",
+  "All steps are placed. Check your order.": "Todos os passos foram colocados. Verifique sua ordem.",
+}

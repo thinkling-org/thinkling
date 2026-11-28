@@ -17,7 +17,7 @@ It works in two modes:
 | `exercise-schema.json` | Properties of an exercise task, including the answer key (`target`, `tolerance`). Declared under `exercise` in the manifest. |
 | `exercise.md` | Tells the model how to pose a task. Same style as `instructions.md`. |
 | `index.js` | ES module that exports `default { normalize, describe, mount, grade }`. Runs in the app window only. `grade` is only needed for the exercise mode. |
-| `locales/pl.json` | Translations of the block's English messages, used by `ctx.t`. |
+| `locales/<lang>.json` | Translations of the block's English messages, one file per interface language, used by `ctx.t`. |
 
 In exercise mode `mount` receives `props.mode === "exercise"`, reports the learner's answer with `ctx.answer(value, { complete })`, and gets the grade in `props.result` after checking.
 

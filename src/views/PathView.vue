@@ -53,7 +53,7 @@ onMounted(async () => {
           <div class="banner" :class="moduleState(mi)">
             <div class="b-t">
               <span class="b-l">
-                {{ t('Module') }} {{ mi + 1 }} · {{ moduleState(mi) === 'done' ? t('complete') : t('lesson {0} of {1}', [Math.min(m.lessons.filter((l) => l.status === 'done').length + 1, m.lessons.length), m.lessons.length]) }}
+                {{ t('Module {0}', [mi + 1]) }} · {{ moduleState(mi) === 'done' ? t('complete') : t('lesson {0} of {1}', [Math.min(m.lessons.filter((l) => l.status === 'done').length + 1, m.lessons.length), m.lessons.length]) }}
               </span>
               <span class="b-title">{{ m.title }}</span>
             </div>
@@ -114,7 +114,7 @@ onMounted(async () => {
           </div>
           <div class="card tile">
             <Gem :index="currentModuleIndex" :size="24" />
-            <span class="tv">{{ t('Module') }} {{ currentModuleIndex + 1 }}</span>
+            <span class="tv">{{ t('Module {0}', [currentModuleIndex + 1]) }}</span>
             <span class="tl">{{ t('of') }} {{ app.plan.modules.length }} {{ t('in the plan') }}</span>
           </div>
           <div class="card tile">
@@ -133,7 +133,7 @@ onMounted(async () => {
           <UiProgress class="daily-bar" :value="dailyPct" :max="100" :label="t('Daily goal')" />
         </div>
         <div class="card weak">
-          <span class="h2">{{ t('Weak points identified by') }} {{ app.settings.provider === 'codex' ? 'Codex' : 'Claude' }}</span>
+          <span class="h2">{{ t('Weak points identified by {0}', [app.settings.provider === 'codex' ? 'Codex' : 'Claude']) }}</span>
           <div class="tags">
             <UiTag v-for="(w, i) in app.weakSpots" :key="w" :tone="i < 3 ? 'red' : 'yellow'">
               {{ w }}

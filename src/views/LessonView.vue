@@ -320,7 +320,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
         <span class="intro-stats">
           <span>~{{ estimate.minutes }} min</span><span aria-hidden="true">·</span>
           <span>{{ t('Exercises: {0}', [estimate.count]) }}</span><span aria-hidden="true">·</span>
-          <span class="xp">{{ t('up to +') }}{{ estimate.xp }} XP</span>
+          <span class="xp">{{ t('up to +{0} XP', [estimate.xp]) }}</span>
         </span>
       </template>
       <UiButton variant="primary" size="lg" @click="startLesson">
@@ -330,7 +330,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
 
     <LessonFooter v-else-if="phase === 'summary'" tone="idle">
       <template #left>
-        <UiButton v-if="app.dueCards.length" variant="ghost" to="/review">{{ t('Flashcards (') }}{{ app.dueCards.length }})</UiButton>
+        <UiButton v-if="app.dueCards.length" variant="ghost" to="/review">{{ t('Flashcards ({0})', [app.dueCards.length]) }}</UiButton>
       </template>
       <UiButton variant="primary" size="lg" to="/path">{{ t('Continue') }}</UiButton>
     </LessonFooter>

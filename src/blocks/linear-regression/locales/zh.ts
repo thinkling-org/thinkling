@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "用直线拟合数据",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "拟合图。横轴：{0}。纵轴：{1}。",
+  "Legend": "图例",
+  "Observation": "观测值",
+  "Fitted line": "拟合直线",
+  "Prediction error": "预测误差",
+  "Slope": "斜率",
+  "Height at x =": "高度 · x =",
+  "{0} at x = {1}": "x = {1} 时的 {0}",
+  "Show best fit": "显示最佳拟合",
+  "Mean squared error": "均方误差",
+  "Show data and predictions": "显示数据和预测",
+  "Prediction": "预测",
+  "Difference": "差值",
+}

@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "Eine Gerade an die Daten anpassen",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "Anpassungsdiagramm. Horizontale Achse: {0}. Vertikale Achse: {1}.",
+  "Legend": "Legende",
+  "Observation": "Beobachtung",
+  "Fitted line": "Angepasste Gerade",
+  "Prediction error": "Vorhersagefehler",
+  "Slope": "Steigung",
+  "Height at x =": "Höhe bei x =",
+  "{0} at x = {1}": "{0} bei x = {1}",
+  "Show best fit": "Beste Anpassung zeigen",
+  "Mean squared error": "Mittlerer quadratischer Fehler",
+  "Show data and predictions": "Daten und Vorhersagen anzeigen",
+  "Prediction": "Vorhersage",
+  "Difference": "Differenz",
+}

@@ -66,7 +66,7 @@ describe('system simulation controls', () => {
     await wrapper.findAll('[role="radio"]')[1].trigger('click')
     expect(wrapper.find('.result.hint').exists()).toBe(false)
     expect(wrapper.get('.result.ok').text()).toContain('All goals met throughout the run.')
-    expect(wrapper.get('.result.ok').text()).toContain('one other configuration')
+    expect(wrapper.get('.result.ok').text()).toContain('One other configuration also passes.')
     expect(wrapper.findAll('.goals li.ok')).toHaveLength(5)
   })
 

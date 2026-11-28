@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "Bring die Schritte in die richtige Reihenfolge",
+  "Your order": "Deine Reihenfolge",
+  "right position": "richtige Position",
+  "wrong position": "falsche Position",
+  "Undo: {0}": "Rückgängig: {0}",
+  "Empty slot": "Leerer Platz",
+  "Blocks · click to add": "Bausteine · zum Hinzufügen klicken",
+  "Blocks to arrange": "Zu ordnende Bausteine",
+  "Start over": "Neu beginnen",
+  "Revise": "Überarbeiten",
+  "Check": "Prüfen",
+  "Ready? Click Check.": "Fertig? Klicke auf Prüfen.",
+  "Click a block to append it. Click a placed block to undo it.": "Klicke auf einen Baustein, um ihn anzuhängen. Klicke auf einen platzierten Baustein, um ihn zurückzunehmen.",
+  "Good work. Every step is in the right position.": "Gut gemacht. Jeder Schritt ist an der richtigen Position.",
+  "{0} of {1} steps are in the right position.": "{0} von {1} Schritten sind an der richtigen Position.",
+  "All steps are placed. Check your order.": "Alle Schritte sind platziert. Prüfe deine Reihenfolge.",
+}

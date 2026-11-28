@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "Підберіть пряму під дані",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "Графік підбору. Горизонтальна вісь: {0}. Вертикальна вісь: {1}.",
+  "Legend": "Легенда",
+  "Observation": "Спостереження",
+  "Fitted line": "Підібрана пряма",
+  "Prediction error": "Похибка прогнозу",
+  "Slope": "Нахил",
+  "Height at x =": "Висота при x =",
+  "{0} at x = {1}": "{0} при x = {1}",
+  "Show best fit": "Показати найкращу пряму",
+  "Mean squared error": "Середньоквадратична похибка",
+  "Show data and predictions": "Показати дані й прогнози",
+  "Prediction": "Прогноз",
+  "Difference": "Різниця",
+}

@@ -124,9 +124,9 @@ defineExpose({ runAll, showReview })
       </UiTabs>
       <div class="pbody">
         <template v-if="panel === 'tests'">
-          <span v-if="!runnable" class="muted">{{ t('Tests in') }} {{ languageLabel }} {{ t('are checked by') }} {{ providerName }} {{ t('during review without running them.') }}</span>
+          <span v-if="!runnable" class="muted">{{ t('Tests in {0} are checked by {1} during review without running them.', [languageLabel, providerName]) }}</span>
           <span v-else-if="running" class="muted">{{ t('Running…') }}</span>
-          <span v-else-if="!run" class="muted">{{ t('Click “Run tests” or go straight to “Check with') }} {{ providerName }}”.</span>
+          <span v-else-if="!run" class="muted">{{ t('Click “Run tests” or go straight to “Check with {0}”.', [providerName]) }}</span>
           <template v-else>
             <span v-if="run.compileError" class="bad">✗ {{ run.compileError }}</span>
             <TestDiagnosis :run="run" :code="solution" />
@@ -141,9 +141,9 @@ defineExpose({ runAll, showReview })
           <span v-for="(l, i) in run?.logs || []" :key="i" :class="l.level === 'error' ? 'bad' : l.level === 'warn' ? 'warn' : ''">{{ l.text }}</span>
         </template>
         <template v-else>
-          <span v-if="busy" class="muted">{{ providerName }} {{ t('is reviewing…') }}</span>
+          <span v-if="busy" class="muted">{{ t('{0} is reviewing…', [providerName]) }}</span>
           <Markdown v-else-if="review?.summary" :src="review.summary" class="review" />
-          <span v-else class="muted">{{ t('Review appears after you choose “Check with') }} {{ providerName }}”.</span>
+          <span v-else class="muted">{{ t('Review appears after you choose “Check with {0}”.', [providerName]) }}</span>
         </template>
       </div>
     </div>

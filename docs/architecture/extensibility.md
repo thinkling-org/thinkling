@@ -233,7 +233,7 @@ src/blocks/
     ├── <Name>.vue       view
     ├── <logic>.ts       domain logic, when the block has any (simulation.ts, regression.ts, expression.ts)
     ├── messages.ts      the block's catalogs and its own t()
-    └── locales/pl.ts    the block's translations
+    └── locales/<lang>.ts the block's translations, one file per interface language
 ```
 
 Built-in blocks have no `manifest.json` file: `spec.ts` is the manifest in TypeScript form, with the same fields. For external plugins (stage 4) the loader builds the same `BlockSpec` from `manifest.json`, `schema.json` and `instructions.md`.
@@ -244,10 +244,13 @@ Adding a built-in block means one folder plus one line in `catalog.ts` and one i
 
 Translations belong to the module that uses them, so a plugin ships its own and the app catalog never needs to know about it.
 
-- Messages are English source strings, as in the rest of the app. A block translates them with its own `t` from `messages.ts`, created by `createTranslator({ pl })` in `src/lib/i18n.ts`. It follows the app's interface language and falls back to English.
-- `src/locales/pl.ts` holds only the app's own messages. A message used both by a block and by the app is kept in both catalogs, so a block never depends on the app catalog.
-- `tests/unit/blocks.test.ts` fails when a block calls `t()` with a message missing from its own `locales/pl.ts`, or imports the app's `t`.
-- For external plugins (stage 4) the catalogs become `locales/<lang>.json` data files listed in the manifest, and `ctx.t` replaces the import of `messages.ts`. Adding an interface language later means adding a file per plugin, not touching the app.
+- Interface languages are listed in `INTERFACE_LANGUAGES` (`src/lib/languages.ts`): English (the source language), German, Spanish, French, Italian, Polish, Portuguese, Russian, Ukrainian, Japanese, Korean and Chinese (Simplified). A regional locale uses its base language (`pt-BR` → `pt`, `zh-TW` → `zh`); any other language shows the English interface, while AI responses still follow the full locale.
+- Messages are English source strings, as in the rest of the app. A block translates them with its own `t` from `messages.ts`, created by `createTranslator({ de, es, … })` in `src/lib/i18n.ts`. It follows the app's interface language and falls back to English.
+- `src/locales/<lang>.ts` holds only the app's own messages; `appCatalogs` in `src/lib/translation.ts` registers them. A message used both by a block and by the app is kept in both catalogs, so a block never depends on the app catalog.
+- Write whole sentences with `{0}` placeholders instead of joining fragments around a value (`t('{0} is reviewing…', [name])`, not `name + t('is reviewing…')`), so languages with a different word order can move the value. There are no plural rules: prefer wording that works for any count, as the Polish and Russian catalogs do (`Lekcje: {0}`, `Уроков: {0}`).
+- `tests/unit/locales.test.ts` fails when an app catalog misses a message the app passes to `t()`, has a different set of messages than `pl.ts`, or drops a `{n}` placeholder. `tests/unit/blocks.test.ts` does the same for each block's `locales/`, and fails when a block imports the app's `t`.
+- Adding an interface language: add it to `INTERFACE_LANGUAGES`, add `src/locales/<lang>.ts` to `appCatalogs`, and add `locales/<lang>.ts` to every block's `messages.ts`. The tests list whatever is missing.
+- For external plugins (stage 4) the catalogs are `locales/<lang>.json` data files listed in the manifest, and `ctx.t` replaces the import of `messages.ts`. A plugin without a catalog for the current language shows its English messages.
 
 ## What built-in blocks still import from the app
 

@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "把步骤排好顺序",
+  "Your order": "你的顺序",
+  "right position": "位置正确",
+  "wrong position": "位置错误",
+  "Undo: {0}": "撤销：{0}",
+  "Empty slot": "空位",
+  "Blocks · click to add": "积木 · 点击添加",
+  "Blocks to arrange": "待排列的积木",
+  "Start over": "重新开始",
+  "Revise": "修改",
+  "Check": "检查",
+  "Ready? Click Check.": "好了吗？点击“检查”。",
+  "Click a block to append it. Click a placed block to undo it.": "点击积木把它加到末尾。点击已放置的积木可撤销。",
+  "Good work. Every step is in the right position.": "做得好。每一步都在正确的位置。",
+  "{0} of {1} steps are in the right position.": "{1} 个步骤中有 {0} 个位置正确。",
+  "All steps are placed. Check your order.": "所有步骤都已放置。检查一下你的顺序。",
+}

@@ -13,8 +13,6 @@ export default {
   "Ready? Click Check.": "Gotowe? Kliknij Sprawdź.",
   "Click a block to append it. Click a placed block to undo it.": "Kliknij klocek, żeby dodać go na koniec. Kliknij ułożony, żeby go cofnąć.",
   "Good work. Every step is in the right position.": "Dobrze, wszystkie kroki są na swoim miejscu.",
-  "of": "z",
-  "in the right position.": "na swoim miejscu.",
   "{0} of {1} steps are in the right position.": "{0} z {1} kroków jest na właściwym miejscu.",
   "All steps are placed. Check your order.": "Wszystkie kroki są ułożone. Sprawdź swoją kolejność.",
 }

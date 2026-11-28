@@ -73,7 +73,7 @@ const summary = computed(() => {
     <header class="head">
       <Logo />
       <LanguagePicker v-if="current === 'welcome'" />
-      <span v-else class="label">{{ t('Setup · step') }} {{ step + 1 }} / {{ SETUP_STEPS.length }}</span>
+      <span v-else class="label">{{ t('Setup · step {0} / {1}', [step + 1, SETUP_STEPS.length]) }}</span>
     </header>
 
     <main class="wrap" :class="{ 'welcome-wrap': current === 'welcome' }">
@@ -134,7 +134,7 @@ const summary = computed(() => {
           </div>
 
           <div v-if="activeProvider && !activeProvider.available" class="hint">
-            <strong>{{ t('Install') }} {{ providerName }}</strong> {{ t('in a terminal, then click “Check again”:') }}
+            <strong>{{ t('Install {0}', [providerName]) }}</strong> {{ t('in a terminal, then click “Check again”:') }}
             <CopyCommand :command="activeProvider.install" />
             <span class="muted small">{{ t('If the CLI is installed in an unusual location, set its path later in Settings.') }}</span>
           </div>
@@ -217,7 +217,7 @@ const summary = computed(() => {
               class="self"
               :disabled="!languages.length || running('sandbox')"
               @click="startJob('sandbox', { languages })"
-            >{{ t('Download selected (') }}{{ languages.length }})</UiButton>
+            >{{ t('Download selected ({0})', [languages.length]) }}</UiButton>
             <JobLog :job="job('sandbox')" />
           </template>
 
@@ -233,7 +233,7 @@ const summary = computed(() => {
             {{ t('Prefer speaking to typing? Use dictation to answer open questions aloud (the microphone next to the field or') }} <kbd>Alt+Shift+M</kbd>{{ t('). Speech is recognized locally by') }} <strong>Faster Whisper</strong>.
           </p>
           <ul class="list small">
-            <li>{{ t('Download size: about') }} {{ status.dictation.downloadMB }} {{ t('MB (the small model and Python libraries).') }}</li>
+            <li>{{ t('Download size: about {0} MB (the small model and Python libraries).', [status.dictation.downloadMB]) }}</li>
             <li>
               {{ t('Requires Python 3.10–3.13:') }}
               <span v-if="status.dictation.python && status.dictation.pythonTested" class="ok-text">{{ t('found') }} {{ status.dictation.python }}</span>

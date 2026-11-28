@@ -36,7 +36,8 @@ CLI, więc nie konfigurujesz klucza API i nie płacisz za tokeny.
 - **Fiszki** z powtórkami rozłożonymi w czasie. Twoje błędy automatycznie trafiają do talii.
 - **„Dopytaj Claude”**: czat w kontekście bieżącego ćwiczenia.
 - **Lokalne dyktowanie** z Faster Whisper: odpowiadasz głosem zamiast pisać.
-- Interfejs **po polsku i angielsku**. Przy pierwszym uruchomieniu Thinkling wybiera język systemu lub
+- Interfejs w **12 językach**: angielskim, niemieckim, hiszpańskim, francuskim, włoskim, polskim, portugalskim,
+  rosyjskim, ukraińskim, japońskim, koreańskim i chińskim (uproszczonym). Przy pierwszym uruchomieniu Thinkling wybiera język systemu lub
   przeglądarki, a nowe odpowiedzi AI powstają w tym języku. Zmienisz go w **Ustawieniach → Język**.
 
 ## Szybki start
@@ -187,8 +188,8 @@ dostanie, ma terminal w piaskownicy i może zmienić binarkę uruchamianą przez
 `npm run typecheck` sprawdza typy we frontendzie Vue, serwerze i Electronie. Build produkcyjny zapisuje interfejs
 w `dist/`, a skompilowany kod serwera i Electrona w `dist-node/`.
 
-Teksty interfejsu mają angielskie komunikaty źródłowe w `t()`. Polskie tłumaczenia dodaj do
-[`src/locales/pl.ts`](src/locales/pl.ts).
+Teksty interfejsu mają angielskie komunikaty źródłowe w `t()`. Tłumaczenia dodaj do każdego katalogu w
+[`src/locales/`](src/locales/); `tests/unit/locales.test.ts` wypisze komunikaty, których brakuje.
 
 ### Testy
 

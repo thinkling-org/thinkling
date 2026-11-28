@@ -115,12 +115,12 @@ function reset() {
     <!-- As an exercise the lesson footer gives the verdict; the block only explains how to use it. -->
     <p v-if="isExercise" class="note" aria-live="polite">
       <template v-if="!checked">{{ full ? t('All steps are placed. Check your order.') : t('Click a block to append it. Click a placed block to undo it.') }}</template>
-      <template v-else>{{ good }} {{ t('of') }} {{ config.steps.length }} {{ t('in the right position.') }}</template>
+      <template v-else>{{ t('{0} of {1} steps are in the right position.', [good, config.steps.length]) }}</template>
     </p>
     <p v-else class="note" :class="checked && (solved ? 'success' : 'warn')" aria-live="polite">
       <template v-if="!checked">{{ full ? t('Ready? Click Check.') : t('Click a block to append it. Click a placed block to undo it.') }}</template>
       <template v-else-if="solved">{{ config.success || t('Good work. Every step is in the right position.') }}</template>
-      <template v-else>{{ good }} {{ t('of') }} {{ config.steps.length }} {{ t('in the right position.') }} {{ config.hint }}</template>
+      <template v-else>{{ t('{0} of {1} steps are in the right position.', [good, config.steps.length]) }} {{ config.hint }}</template>
     </p>
   </section>
 </template>

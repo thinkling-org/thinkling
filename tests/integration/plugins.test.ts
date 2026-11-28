@@ -61,7 +61,10 @@ describe('installed plugins', () => {
       name: 'Number line',
       summary: expect.stringContaining('number line'),
       entry: '/plugins/number-line/index.js',
-      locales: { pl: expect.objectContaining({ 'Marker: {0}': 'Znacznik: {0}' }) },
+      locales: expect.objectContaining({
+        pl: expect.objectContaining({ 'Marker: {0}': 'Znacznik: {0}' }),
+        ja: expect.objectContaining({ 'Marker: {0}': 'マーカー：{0}' }),
+      }),
       exercise: true,
     }])
     const points = specs[0].schema.points as any

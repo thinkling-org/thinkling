@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "データに直線を当てはめる",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "当てはめのグラフ。横軸：{0}。縦軸：{1}。",
+  "Legend": "凡例",
+  "Observation": "観測値",
+  "Fitted line": "当てはめた直線",
+  "Prediction error": "予測誤差",
+  "Slope": "傾き",
+  "Height at x =": "高さ · x =",
+  "{0} at x = {1}": "x = {1} のときの {0}",
+  "Show best fit": "最適な直線を表示",
+  "Mean squared error": "平均二乗誤差",
+  "Show data and predictions": "データと予測を表示",
+  "Prediction": "予測",
+  "Difference": "差",
+}

@@ -86,7 +86,7 @@ function firstLine(md) {
             <div class="sep" />
             <Markdown :src="c.back" class="back" />
             <div class="ifoot">
-              <span class="muted small">{{ c.source }} {{ t('· reviews:') }} {{ c.reps }} {{ t('· mistakes:') }} {{ c.lapses }}</span>
+              <span class="muted small">{{ t('{0} · reviews: {1} · mistakes: {2}', [c.source, c.reps, c.lapses]) }}</span>
               <UiButton variant="ghost-red" size="sm" @click="app.deleteCard(c.id)"><Icon name="trash" :size="16" />{{ t('Delete') }}</UiButton>
             </div>
           </div>

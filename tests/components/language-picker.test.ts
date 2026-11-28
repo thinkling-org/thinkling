@@ -43,11 +43,11 @@ describe('LanguagePicker', () => {
   })
 
   it('shows a detected language even when the interface falls back to English', () => {
-    app.settings.locale = 'fr-CA'
+    app.settings.locale = 'fi-FI'
     const wrapper = mountPicker(true)
 
-    expect(wrapper.get('select').element.value).toBe('fr-CA')
-    expect(wrapper.get('option[value="fr-CA"]').text()).toBe('Canadian French')
+    expect(wrapper.get('select').element.value).toBe('fi-FI')
+    expect(wrapper.get('option[value="fi-FI"]').text()).toBe('Finnish (Finland)')
     expect(wrapper.text()).toContain('The interface is displayed in English for this language.')
   })
 

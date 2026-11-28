@@ -50,7 +50,7 @@ const POINT = {
 
     <div v-if="busy" class="card grading">
       <UiSpinner />
-      <span>{{ providerName }} {{ t('is reading your answer…') }}</span>
+      <span>{{ t('{0} is reading your answer…', [providerName]) }}</span>
     </div>
 
     <div v-if="result?.status === 'unknown' || result?.solutionRevealed" class="card feedback">

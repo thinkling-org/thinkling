@@ -1,0 +1,18 @@
+export default {
+  "Put the steps in order": "Розставте кроки по порядку",
+  "Your order": "Ваш порядок",
+  "right position": "на своєму місці",
+  "wrong position": "не на своєму місці",
+  "Undo: {0}": "Скасувати: {0}",
+  "Empty slot": "Порожнє місце",
+  "Blocks · click to add": "Блоки · натисніть, щоб додати",
+  "Blocks to arrange": "Блоки для розстановки",
+  "Start over": "Почати заново",
+  "Revise": "Виправити",
+  "Check": "Перевірити",
+  "Ready? Click Check.": "Готово? Натисніть «Перевірити».",
+  "Click a block to append it. Click a placed block to undo it.": "Натисніть на блок, щоб додати його в кінець. Натисніть на поставлений блок, щоб прибрати його.",
+  "Good work. Every step is in the right position.": "Чудово. Усі кроки на своїх місцях.",
+  "{0} of {1} steps are in the right position.": "На своєму місці кроків: {0} з {1}.",
+  "All steps are placed. Check your order.": "Усі кроки розставлено. Перевірте порядок.",
+}

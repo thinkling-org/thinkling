@@ -2,11 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { configureLocale } from '../../src/lib/i18n.ts'
+import { INTERFACE_LANGUAGES } from '../../src/lib/languages.ts'
 import { BLOCK_SPECS, UNVERSIONED, stampBlockVersion, visualizationInstructions, visualizationSchema } from '../../src/blocks/catalog.ts'
 import { BLOCK_API_VERSION } from '../../src/blocks/schema.ts'
 import { blockDefinition, describeVisualization, readLessonVisualization, registeredBlockIds } from '../../src/blocks/registry.ts'
 
-const BLOCKS_DIR = path.resolve(import.meta.dirname, '../../src/blocks')
+const TRANSLATED = INTERFACE_LANGUAGES.map(({ value }) => value).filter((value) => value !== 'en')
+const placeholders = (text: string) => [...new Set(text.match(/\{\d+\}/g) ?? [])].sort().join()
+const BLOCKS_DIR =path.resolve(import.meta.dirname, '../../src/blocks')
 const blockFolders = fs.readdirSync(BLOCKS_DIR, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
 const sourceFiles = (folder: string) => fs.readdirSync(path.join(BLOCKS_DIR, folder))
   .filter((name) => /\.(vue|ts)$/.test(name))
@@ -57,7 +60,16 @@ describe('lesson blocks', () => {
     const messages = [...new Set(files.flatMap(({ source }) => messagesIn(source)))]
     if (!messages.length) return
     const { default: polish } = await import(`../../src/blocks/${folder}/locales/pl.ts`)
-    expect(messages.filter((message) => !Object.hasOwn(polish, message))).toEqual([])
+    for (const language of TRANSLATED) {
+      const { default: catalog } = await import(`../../src/blocks/${folder}/locales/${language}.ts`)
+      const file = `${folder}/locales/${language}.ts`
+      expect(messages.filter((message) => !Object.hasOwn(catalog, message)), file).toEqual([])
+      // Graders translate through ctx.t, so Polish is the reference for the full set.
+      expect(Object.keys(catalog).sort(), file).toEqual(Object.keys(polish).sort())
+      const broken = Object.entries(catalog as Record<string, string>)
+        .filter(([message, text]) => placeholders(message) !== placeholders(text)).map(([message]) => message)
+      expect(broken, file).toEqual([])
+    }
   })
 
   it('follows the interface language for block messages', async () => {
@@ -80,7 +92,7 @@ describe('lesson blocks', () => {
       expect(wantMajor, id).toBe(major)
       expect(wantMinor, id).toBeLessThanOrEqual(minor)
       expect(typeof block.mount, id).toBe('function')
-      expect(block.locales?.pl, id).toBeTypeOf('object')
+      for (const language of TRANSLATED) expect(block.locales?.[language], `${id} ${language}`).toBeTypeOf('object')
       if (block.exercise) {
         // Exercise mode arrived in API 1.1 and needs a grader.
         expect(wantMinor, id).toBeGreaterThanOrEqual(1)

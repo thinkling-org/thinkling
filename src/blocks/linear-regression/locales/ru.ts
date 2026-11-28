@@ -1,0 +1,16 @@
+export default {
+  "Fit a line to the data": "Подберите прямую под данные",
+  "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "График подбора. Горизонтальная ось: {0}. Вертикальная ось: {1}.",
+  "Legend": "Легенда",
+  "Observation": "Наблюдение",
+  "Fitted line": "Подобранная прямая",
+  "Prediction error": "Ошибка прогноза",
+  "Slope": "Наклон",
+  "Height at x =": "Высота при x =",
+  "{0} at x = {1}": "{0} при x = {1}",
+  "Show best fit": "Показать лучшую прямую",
+  "Mean squared error": "Среднеквадратичная ошибка",
+  "Show data and predictions": "Показать данные и прогнозы",
+  "Prediction": "Прогноз",
+  "Difference": "Разница",
+}

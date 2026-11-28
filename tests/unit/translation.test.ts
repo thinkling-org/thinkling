@@ -6,12 +6,16 @@ describe('translate', () => {
     expect(translate('pl-PL', 'Restore starter files')).toBe('Przywróć pliki szablonu')
   })
 
+  it.each([['de-AT', 'Startdateien wiederherstellen'], ['pt-BR', 'Restaurar arquivos iniciais'], ['zh-Hans-CN', '恢复初始文件']])('translates into the base language of %s', (locale, text) => {
+    expect(translate(locale, 'Restore starter files')).toBe(text)
+  })
+
   it('substitutes values in the translated message', () => {
     expect(translate('pl', '{0} days', [0])).toBe('0 dni')
   })
 
   it('falls back to the English message for an unsupported language or missing translation', () => {
-    expect(translate('fr-CA', 'Restore starter files')).toBe('Restore starter files')
+    expect(translate('fi-FI', 'Restore starter files')).toBe('Restore starter files')
     expect(translate('pl', 'New English message')).toBe('New English message')
   })
 

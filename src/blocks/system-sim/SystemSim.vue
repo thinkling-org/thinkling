@@ -281,7 +281,7 @@ function showHint() {
     <p v-if="solved" class="result ok" aria-live="polite">
       {{ t('All goals met throughout the run.') }}
       <template v-if="otherSolutions > 0">
-        {{ t('There is also') }} {{ otherSolutions === 1 ? t('one other configuration') : t('{0} other configurations', [otherSolutions]) }}{{ t('that passes. Find the other options and compare them.') }}
+        {{ otherSolutions === 1 ? t('One other configuration also passes. Find it and compare the options.') : t('{0} other configurations also pass. Find them and compare the options.', [otherSolutions]) }}
       </template>
     </p>
     <div v-else class="hint-row">

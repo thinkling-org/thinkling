@@ -79,7 +79,7 @@ function resetAll() {
       </section>
 
       <section class="sec">
-        <h2>{{ t('Model and reasoning effort —') }} {{ provider.name }}</h2>
+        <h2>{{ t('Model and reasoning effort — {0}', [provider.name]) }}</h2>
         <ModelPicker />
         <div class="row">
           <ProviderConnectionTest :testing="testing" :result="testResult" @test="testConnection" />
@@ -99,7 +99,7 @@ function resetAll() {
             {{ t('Exercises in PHP, C++, Python, Go, Rust, Java, C# and SQL run in real containers with files, a Bash terminal and tests. Containers have no network access and have a memory limit. A language image builds on first use.') }}
           </span>
           <span v-if="app.docker && !app.docker.available" class="pd warn">
-            {{ app.docker.error || t('Docker isn\'t responding.') }} {{ t('Without Docker, these exercises are graded only by') }} {{ provider.shortName }}.
+            {{ app.docker.error || t('Docker isn\'t responding.') }} {{ t('Without Docker, these exercises are graded only by {0}.', [provider.shortName]) }}
           </span>
           <UiButton size="sm" style="align-self: flex-start" @click="app.refreshStatus()">{{ t('Check again') }}</UiButton>
         </div>
