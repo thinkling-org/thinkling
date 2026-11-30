@@ -2,7 +2,8 @@
 // The reference must pass every test and the starter must fail at least one. Request one repair on failure.
 import { allTestsPassed, RUNNABLE, runTests } from './runner.ts'
 import { ai } from './api.ts'
-import { sandbox, mergeFiles } from './sandbox.ts'
+import { sandbox } from './sandbox.ts'
+import { mergeFiles, withWorkspaceInputs } from './workspace-files.ts'
 import type { Exercise, TestRun } from '../domain.ts'
 
 type Stage = (stage: 'validating' | 'building' | 'fixing', detail?: string) => void
@@ -97,6 +98,7 @@ async function verifyBrowser(exercise: Exercise, language: string, onStage?: Sta
 
 async function verifyDocker(exercise: Exercise, language: string, onStage?: Stage): Promise<Verification> {
   const initial = { files: exercise.files, testFiles: exercise.testFiles, solutionFiles: exercise.solutionFiles, testCommand: exercise.testCommand }
+  const inputs = exercise.files?.filter(({ path }) => path === exercise.datasetFile) ?? []
   return verifyWithRepair(initial, {
     async run(current) {
       onStage?.('validating')
@@ -112,9 +114,11 @@ async function verifyDocker(exercise: Exercise, language: string, onStage?: Stag
       const fix = await ai<Repair>('fixTests', { exercise: { ...exercise, ...current }, language, ...runs, runtime: 'docker' })
       return {
         patch: {
-          files: fix.files?.length ? fix.files : current.files,
-          testFiles: fix.testFiles?.length ? fix.testFiles : current.testFiles,
-          solutionFiles: fix.solutionFiles?.length ? fix.solutionFiles : current.solutionFiles,
+          ...withWorkspaceInputs({
+            files: fix.files?.length ? fix.files : current.files,
+            testFiles: fix.testFiles?.length ? fix.testFiles : current.testFiles,
+            solutionFiles: fix.solutionFiles?.length ? fix.solutionFiles : current.solutionFiles,
+          }, inputs),
           testCommand: fix.testCommand?.trim() || current.testCommand,
         },
         note: fix.note || '',

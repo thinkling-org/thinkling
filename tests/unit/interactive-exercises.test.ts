@@ -125,18 +125,27 @@ describe('interactive exercises in prompts and lesson flow', () => {
     modules: [{ id: 'm0', title: 'M', week: 1, description: '', lessons: [{ id: 'l0', title: 'L', kind, focus: '', status: 'current', blocks }] }],
   })
   const task = (blocks: string[]) => lessonTask({ profile, plan: plan('mixed', blocks), moduleIndex: 0, lessonIndex: 0, runtime: 'browser' })
-  const interactiveItem = (t) => t.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'interactive')
-
-  it('offers "interactive" only when a chosen block can be an exercise', () => {
+  it('requires an activity card when the selected block can be graded', () => {
     const withOrdering = task(['step-ordering'])
-    expect(interactiveItem(withOrdering).properties.interaction.anyOf.map((s) => s.properties.type.enum[0])).toEqual(['step-ordering'])
+    const card = withOrdering.schema.properties.activityCard
+    expect(card.properties.interaction.anyOf.map((s) => s.properties.type.enum[0])).toEqual(['step-ordering'])
+    expect(card.properties.stage.enum).toEqual(['practice'])
+    expect(withOrdering.schema.required).toContain('activityCard')
     expect(withOrdering.prompt).toContain('- "interactive": the learner does the task inside a block')
     expect(withOrdering.prompt).toContain('  - "step-ordering": the learner puts the steps')
     expect(withOrdering.prompt).toContain('Include at least one productive task ("open", "code" or "interactive")')
 
     const withTrace = task(['step-trace'])
-    expect(interactiveItem(withTrace)).toBeUndefined()
+    expect(withTrace.schema.properties.activityCard).toBeUndefined()
     expect(withTrace.prompt).not.toContain('"interactive"')
+  })
+
+  it('inserts the selected task after the worked example and rejects a substitution', () => {
+    const withOrdering = task(['step-ordering'])
+    const exercises = [{ type: 'learn', stage: 'learn' }, { type: 'choice', stage: 'practice' }]
+    const activityCard = ordering('practice')
+    expect(withOrdering.decode({ exercises, activityCard }).exercises).toEqual([exercises[0], activityCard, exercises[1]])
+    expect(() => withOrdering.decode({ exercises, activityCard: exercises[1] })).toThrow()
   })
 
   it('accepts interactive exercises as productive practice and as checks', () => {

@@ -1,4 +1,7 @@
 export default {
+  "The model did not produce the activity chosen for this lesson.": "Модель не создала задание, выбранное для этого урока.",
+  "Practice with a CSV dataset": "Практика с набором данных CSV",
+  "Inspect housing.csv, then run train.py. Change TEST_SIZE or EPOCHS and compare the training and validation loss.": "Изучите housing.csv и запустите train.py. Измените TEST_SIZE или EPOCHS и сравните потери на обучении и валидации.",
   "Preview": "Просмотр",
   "Columns": "Столбцы",
   "Numeric": "Числа",
@@ -763,7 +766,7 @@ export default {
   "Dataset": "Набор данных",
   "View": "Вид",
   "Loading…": "Загрузка…",
-  "{0} rows × {1} columns": "строк: {0} × столбцов: {1}",
+  "Rows {0} · Columns {1}": "Строки {0} · Столбцы {1}",
   "Showing the first {0} rows.": "Показаны первые строки: {0}.",
   "Showing the first {0} columns.": "Показаны первые {0} столбцов.",
   "Showing the first {0} numeric columns.": "Показаны первые {0} числовых столбцов.",

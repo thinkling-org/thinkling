@@ -22,7 +22,7 @@ const run = {
     figures: [{ name: '01', src: 'data:image/png;base64,AAAA' }],
     training: [],
     metrics: { r2: 0.8712 },
-    tables: [{ name: 'head', csv: 'area,price\n50,300\n70,420\n' }],
+    tables: [{ name: 'head', csv: 'area,price\n50,300\n70,420\n' }, { name: 'target', csv: 'target\n2\n4\n' }],
   },
 }
 
@@ -34,9 +34,9 @@ beforeEach(() => {
   vi.mocked(sandbox.run).mockResolvedValue(run)
 })
 
-async function render(language = 'python-ml') {
+async function render({ language = 'python-ml', scriptCommand = 'python --' } = {}) {
   vi.mocked(sandbox.open).mockResolvedValue({
-    env: 'Python 3.12', files, ...(language === 'python-ml' && { scriptCommand: 'python --' }),
+    env: 'Python 3.12', files, scriptCommand,
   })
   const wrapper = mount(SandboxIDE, { props: { wsId: 'lesson', language, mainFile: 'train.py', testCommand: 'python tests/run.py', testPaths: ['tests/run.py'] } })
   await flushPromises()
@@ -45,11 +45,17 @@ async function render(language = 'python-ml') {
 const tab = (wrapper, label: string) => wrapper.findAll('.ptabs [role="tab"]').find((t) => t.text().startsWith(label))
 
 describe('machine learning IDE', () => {
-  it('adds the run button and result tabs only for the ML image', async () => {
-    expect((await render('python')).find('.run-script').exists()).toBe(false)
-    const wrapper = await render()
+  it('uses the script capability for the run button, result tabs and ready style', async () => {
+    const noScript = await render({ scriptCommand: '' })
+    expect(noScript.find('.run-script').exists()).toBe(false)
+    expect(noScript.classes()).not.toContain('script-ready')
+    const wrapper = await render({ language: 'python' })
+    expect(wrapper.classes()).toContain('script-ready')
     expect(wrapper.findAll('.ptabs [role="tab"]').map((t) => t.text())).toEqual(['Terminal', 'Tests', 'Output', 'Charts', 'Training', 'Data', 'Review Claude'])
     expect(wrapper.get('.run-script').text()).toContain('Run train.py')
+    expect(wrapper.get('.run-script').classes()).toContain('btn-ghost-green')
+    expect(wrapper.get('button[title="housing.csv"]').classes()).toContain('csv')
+    expect(wrapper.get('button[title="train.py"]').classes()).not.toContain('csv')
   })
 
   it('runs the script with artifacts and shows figures, scores and the training curve', async () => {
@@ -95,7 +101,7 @@ describe('machine learning IDE', () => {
     const wrapper = await render()
     await tab(wrapper, 'Data').trigger('click'); await flushPromises()
     expect(sandbox.read).toHaveBeenCalledWith('lesson', 'housing.csv')
-    expect(wrapper.get('.ml-data').text()).toContain('3 rows × 3 columns')
+    expect(wrapper.get('.ml-data').text()).toContain('Rows 3 · Columns 3')
     await wrapper.findAll('.ml-data [role="radio"]').find((b) => b.text() === 'Statistics').trigger('click')
     await wrapper.findAll('.ml-data .link-btn')[0].trigger('click')
     expect(wrapper.get('.ml-data .hist').text()).toContain('median 70')
@@ -103,7 +109,13 @@ describe('machine learning IDE', () => {
     await wrapper.get('.run-script').trigger('click'); await flushPromises()
     await tab(wrapper, 'Data').trigger('click')
     await wrapper.get('.ml-data select').setValue('table:0'); await flushPromises()
-    expect(wrapper.get('.ml-data').text()).toContain('2 rows × 2 columns')
+    expect(wrapper.get('.ml-data').text()).toContain('Rows 2 · Columns 2')
+
+    await wrapper.findAll('.ml-data [role="radio"]').find((option) => option.text() === 'Correlation').trigger('click')
+    await wrapper.get('.ml-data select').setValue('table:1'); await flushPromises()
+    expect(wrapper.get('.ml-data [role="radio"][aria-checked="true"]').text()).toBe('Table')
+    expect(wrapper.get('.ml-data table').text()).toContain('target')
+    expect(wrapper.get('.ml-data').text()).not.toContain('Correlation')
   })
 
   it('ignores a stale file error after the learner switches to a table', async () => {
@@ -113,9 +125,9 @@ describe('machine learning IDE', () => {
     vi.mocked(sandbox.read).mockReturnValueOnce(pending.promise)
     await tab(wrapper, 'Data').trigger('click')
     await wrapper.get('.ml-data select').setValue('table:0'); await flushPromises()
-    expect(wrapper.get('.ml-data').text()).toContain('2 rows × 2 columns')
+    expect(wrapper.get('.ml-data').text()).toContain('Rows 2 · Columns 2')
     pending.reject(new Error('Old file failed')); await flushPromises()
-    expect(wrapper.get('.ml-data').text()).toContain('2 rows × 2 columns')
+    expect(wrapper.get('.ml-data').text()).toContain('Rows 2 · Columns 2')
     expect(wrapper.get('.ml-data').text()).not.toContain('Old file failed')
   })
 })

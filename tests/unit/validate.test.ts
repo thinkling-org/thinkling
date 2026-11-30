@@ -203,6 +203,23 @@ describe('Docker exercise verification', () => {
     expect(fetchResponse).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the planned CSV when a repair replaces the starter files', async () => {
+    const dataset = { path: 'dataset.csv', content: 'area,price\n50,300\n70,420\n' }
+    const repaired = [{ path: 'main.py', content: 'print("starter")' }]
+    const solution = [{ path: 'main.py', content: 'print("solution")' }]
+    const replacement = { path: './Dataset.csv', content: 'different data' }
+    fetchResponse
+      .mockResolvedValueOnce(stream({ type: 'done', data: fail }))
+      .mockResolvedValueOnce(stream({ type: 'done', data: fail }))
+      .mockResolvedValueOnce(stream({ type: 'done', data: { files: [...repaired, replacement], solutionFiles: [...solution, replacement] } }))
+      .mockResolvedValueOnce(stream({ type: 'done', data: pass }))
+      .mockResolvedValueOnce(stream({ type: 'done', data: fail }))
+
+    await expect(verifyExercise({
+      ...dockerExercise, datasetFile: dataset.path, files: [...dockerExercise.files, dataset],
+    })).resolves.toMatchObject({ patch: { files: [...repaired, dataset], solutionFiles: solution } })
+  })
+
   it('stays unverified when a repair leaves the reference solution failing', async () => {
     fetchResponse
       .mockResolvedValueOnce(stream({ type: 'done', data: fail }))

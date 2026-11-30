@@ -45,6 +45,30 @@ function assessmentState(exercises: Exercise[]) {
   return saved
 }
 
+test('a planned interactive task is generated and graded in the assessment', async ({ page, app }) => {
+  const saved = assessmentState([])
+  Object.assign(saved.plan!.modules[0].lessons[0], { activity: 'interactive', blocks: ['step-ordering'] })
+  delete saved.lessons.first
+  await app.seed(saved)
+  await app.ai({ lesson: { data: {
+    intro: assessment.intro,
+    flashcards: [],
+    exercises: [],
+    activityCard: {
+      type: 'interactive', stage: 'check', prompt: 'Order the request steps.', explanation: 'Validate before saving.',
+      interaction: { type: 'step-ordering', steps: ['Read', 'Validate', 'Save'].map((text) => ({ text, indent: 0 })) },
+    },
+  } } })
+
+  await page.goto('/lesson/first')
+  await page.getByRole('button', { name: 'Start assessment' }).click()
+  const bank = page.getByRole('group', { name: 'Blocks to arrange' })
+  for (const step of ['Read', 'Validate', 'Save']) await bank.getByRole('button', { name: step, exact: true }).click()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await expect(page.getByText('Great work!', { exact: true })).toBeVisible()
+  expect((await app.calls()).map(({ task }) => task)).toEqual(['lesson'])
+})
+
 test('decision boundary changes accuracy and keeps the controls below the chart on mobile', async ({ page, app }) => {
   await app.seed(learningState({
     ...assessment,

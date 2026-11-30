@@ -1,6 +1,7 @@
 export type ProviderId = 'claude' | 'codex'
 export type LearningStyle = 'code' | 'balanced' | 'theory'
 export type LessonKind = 'theory' | 'output' | 'code' | 'mixed' | 'design' | 'test'
+export type LessonActivity = 'standard' | 'interactive' | 'dataset'
 export type LessonStatus = 'locked' | 'current' | 'done'
 export type ExerciseType = 'learn' | 'choice' | 'open' | 'code' | 'interactive'
 export type ExerciseStage = 'learn' | 'practice' | 'check' | 'challenge'
@@ -57,6 +58,8 @@ export interface LessonDescription {
   focus: string
   /** Block ids the planner chose for the lesson. Absent in plans made before blocks were selectable. */
   blocks?: string[]
+  /** The primary hands-on activity, when specified by the planner. */
+  activity?: LessonActivity
 }
 
 export interface ModuleDescription {
@@ -181,6 +184,8 @@ export interface Exercise {
   tests?: string
   solution?: string
   files?: WorkspaceFile[]
+  /** Shared input attached by the lesson authoring pipeline. Preserve it during test repair. */
+  datasetFile?: string
   testFiles?: WorkspaceFile[]
   solutionFiles?: WorkspaceFile[]
   testCommand?: string

@@ -8,7 +8,12 @@ export interface Table {
 }
 
 export const MAX_CSV_PREVIEW_SIZE = 1_000_000
+export const CSV_PREVIEW_PAGE_SIZE = 16
 export const isCsvFile = (path: string) => /\.csv$/i.test(path)
+
+export function isCompactCsvPreview(table: Table) {
+  return table.columnCount <= 1 && table.rows.length <= CSV_PREVIEW_PAGE_SIZE && !table.hasMoreRows
+}
 
 /** Parse CSV text (comma separated, double quotes escape commas, quotes and line breaks). */
 export function parseCsv(text: string, maxRows = 5000, maxColumns = 128): Table {

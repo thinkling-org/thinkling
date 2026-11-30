@@ -14,6 +14,7 @@ import { THINKLING_BACKEND_PY, THINKLING_PY } from './ml-helpers.ts'
 import { readRunArtifacts } from './run-artifacts.ts'
 import type { WebSocket } from 'ws'
 import type { RunArtifacts, WorkspaceFile } from '../src/domain.ts'
+import { ML_SANDBOX_ENVIRONMENT } from '../src/lib/plan-domains.ts'
 
 const DATA_DIR = path.resolve(dataDirectory())
 const WS_ROOT = path.join(DATA_DIR, 'workspaces')
@@ -72,6 +73,8 @@ interface SandboxEnvironment {
   memoryMb?: number
   /** Command prefix for running a workspace script with captured artifacts. */
   scriptCommand?: string
+  /** Exercise authoring guidance for tools and libraries installed in this image. */
+  codeInstructions?: string
 }
 
 type Progress = (message: string) => void
@@ -151,7 +154,7 @@ ENVS.c = ENVS.cpp
 // Machine learning: the scientific Python stack on Debian (wheels need glibc), about 1 GB.
 // Built on the first ML lesson, while the build still has network access; containers have none.
 // The thinkling helper and matplotlib backend feed the IDE's Charts, Training and Data tabs.
-ENVS['python-ml'] = {
+ENVS[ML_SANDBOX_ENVIRONMENT] = {
   label: 'Python 3.12 · scikit-learn 1.5',
   image: 'codenoms/python-ml:2',
   dockerfile: `FROM python:3.12-slim
@@ -164,6 +167,9 @@ ${COMMON}`,
   memoryMb: 2048,
   scriptCommand: 'python --',
   testExample: 'python tests/run.py',
+  codeInstructions: `- Use numpy, pandas, scikit-learn, matplotlib or the standard library.
+- For data exploration, preprocessing or training, use the attached CSV or include one in "files". Use up to 60 rows, load it with pandas.read_csv, name it in the prompt and omit unchanged data from "solutionFiles". Use random_state, keep training to seconds and put script execution under __main__.
+- Choose outputs the learner will inspect: plt.show() for plots, thinkling.show(df.head(8), "name") for tables, thinkling.report(r2=...) for metrics, thinkling.log(epoch=e, loss=l, val_loss=v) or thinkling.log_model(model) for training. Never test these helpers.`,
 }
 
 export function envFor(lang: string) {

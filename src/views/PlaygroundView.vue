@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import { t } from '../lib/i18n.ts'
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useApp } from '../stores/app.ts'
-import { DEFAULT_SANDBOX_LANGUAGE, getSandboxStarter, hasSandboxStarter } from '../lib/sandbox-starters.ts'
+import { DEFAULT_SANDBOX_LANGUAGE, getSandboxStarter, hasSandboxStarter, sandboxPractice } from '../lib/sandbox-starters.ts'
+import { sandboxEnvironment } from '../lib/plan-domains.ts'
 import AppShell from '../components/AppShell.vue'
 import SandboxIDE from '../components/SandboxIDE.vue'
-import { UiButton, UiChoiceGroup } from '../components/ui/index.ts'
+import ExerciseDatasets from '../components/exercises/ExerciseDatasets.vue'
+import { UiButton, UiCard, UiChoiceGroup } from '../components/ui/index.ts'
 
 const app = useApp()
+const route = useRoute()
 
 const langs = computed(() => Object.entries(app.docker?.envs || {}).filter(([id]) => hasSandboxStarter(id)))
-const planLanguage = String(app.plan?.language || '').toLowerCase()
+const planLanguage = sandboxEnvironment(app.plan)
 const lang = shallowRef(hasSandboxStarter(planLanguage) ? planLanguage : DEFAULT_SANDBOX_LANGUAGE)
 const starter = computed(() => getSandboxStarter(lang.value))
+const practice = computed(() => sandboxPractice(lang.value))
+
+watch(() => route.query.language, (language) => {
+  if (typeof language === 'string' && hasSandboxStarter(language)) lang.value = language
+}, { immediate: true })
 
 onMounted(() => {
   if (!app.docker) app.refreshStatus()
@@ -31,10 +40,17 @@ onMounted(() => {
           :label="t('Language')"
         />
       </div>
-      <div v-if="app.docker && !app.docker.available" class="card off">
+      <UiCard v-if="practice" class="practice">
+        <div>
+          <h2>{{ practice.title }}</h2>
+          <p>{{ practice.description }}</p>
+        </div>
+        <ExerciseDatasets :files="starter.files" />
+      </UiCard>
+      <UiCard v-if="app.docker && !app.docker.available" class="off">
         <strong>{{ t('Docker isn\'t running.') }}</strong> {{ t('Start Docker Desktop and click') }}
         <UiButton variant="link" @click="app.refreshStatus()">{{ t('check again') }}</UiButton>.
-      </div>
+      </UiCard>
       <SandboxIDE
         v-else-if="app.docker"
         :key="lang"
@@ -52,13 +68,22 @@ onMounted(() => {
 
 <style scoped>
 .pg {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   padding: 20px 28px 24px;
   height: calc(100vh - 72px);
   min-height: 560px;
 }
+.practice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.practice h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
+.practice p { margin: 0; color: var(--text-2); }
 .pg-head {
   display: flex;
   flex-wrap: wrap;
@@ -79,7 +104,7 @@ h1 {
 }
 .ide {
   min-height: 0;
-  height: 100%;
+  flex: 1;
 }
 .off {
   padding: 20px;
@@ -90,7 +115,9 @@ h1 {
     height: auto;
   }
   .ide {
+    flex: none;
     height: 80vh;
   }
+  .practice { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

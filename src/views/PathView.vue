@@ -4,6 +4,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.ts'
 import { LESSON_KINDS } from '../lib/lesson-kinds.ts'
+import { sandboxEnvironment } from '../lib/plan-domains.ts'
+import { sandboxPractice } from '../lib/sandbox-starters.ts'
 import AppShell from '../components/AppShell.vue'
 import Gem from '../components/Gem.vue'
 import Icon from '../components/Icon.vue'
@@ -15,6 +17,8 @@ const app = useApp()
 const router = useRouter()
 
 const current = computed(() => app.currentLesson)
+const sandboxLanguage = computed(() => sandboxEnvironment(app.plan))
+const practice = computed(() => sandboxPractice(sandboxLanguage.value))
 const currentModuleIndex = computed(() => current.value?.moduleIndex ?? app.plan.modules.length - 1)
 const offset = (i) => Math.round(Math.sin(i * 0.95) * 92)
 
@@ -102,6 +106,9 @@ onMounted(async () => {
       </section>
 
       <aside class="aside">
+        <UiButton v-if="practice" :to="{ path: '/sandbox', query: { language: sandboxLanguage } }" variant="primary" block>
+          <Icon name="chart" :size="18" />{{ practice.title }}
+        </UiButton>
         <div class="card score">
           <span class="h">{{ t('Your result') }}</span>
           <ScoreGauge :score="app.score" :delta="app.scoreDelta" />

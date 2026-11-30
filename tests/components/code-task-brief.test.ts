@@ -28,27 +28,22 @@ describe('task content from lesson data', () => {
     expect(wrapper.get('.out').element.textContent).toBe(`›${expectedOutput}`)
   })
 
-  it('keeps prose and inline code in an example as Markdown instead of treating it all as source code', () => {
-    const wrapper = render({ example: 'W terminalu: `go run .` → `Hello, Go!`' }, 'go')
-    expect(wrapper.find('.ex-md pre').exists()).toBe(false)
-    expect(wrapper.get('.ex-md').text()).toBe('W terminalu: go run . → Hello, Go!')
-    expect(wrapper.findAll('.ex-md code')).toHaveLength(2)
-  })
-
-  it('preserves explicitly fenced code in an example', () => {
-    const wrapper = render({ example: 'Run this command:\n\n```bash\ngo run .\n```' }, 'go')
-    expect(wrapper.get('.ex-md pre').text()).toBe('go run .')
-    expect(wrapper.get('.ex-md').text()).toContain('Run this command:')
-  })
-
-  it('does not derive hints from the hidden reference solution', () => {
+  it('keeps the reference solution hidden until it is revealed', () => {
     const wrapper = render({ solution: 'print(f"{sum(values)}")' })
-    expect(wrapper.find('.chips').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('sum()')
   })
 
-  it('shows the tools declared for the exercise, including languages without a built-in glossary', () => {
-    const wrapper = render({ toolbox: [{ name: 'println!', description: 'Print the supplied value.' }] }, 'rust')
-    expect(wrapper.get('.chips button').text()).toBe('println!')
+  it('leaves out the standalone example, toolbox and environment instructions', () => {
+    const wrapper = render({
+      runtime: 'docker',
+      testCommand: 'python tests/run.py',
+      example: 'Print a sample value.',
+      toolbox: [{ name: 'print()', description: 'Print the supplied value.' }],
+      requirements: ['Return the supplied value.'],
+    })
+    expect(wrapper.text()).toContain('0 / 1')
+    expect(wrapper.text()).not.toContain('Print a sample value.')
+    expect(wrapper.text()).not.toContain('print()')
+    expect(wrapper.text()).not.toContain('python tests/run.py')
   })
 })

@@ -1,12 +1,24 @@
 import { t } from './i18n.ts'
+import { ML_STARTER } from './ml-sandbox-starter.ts'
+import { ML_SANDBOX_ENVIRONMENT } from './plan-domains.ts'
+import type { WorkspaceFile } from '../domain.ts'
 
-const STARTERS = {
+interface SandboxStarter {
+  run: string
+  files: WorkspaceFile[]
+  localize?: (content: string) => string
+  practice?: () => { title: string; description: string }
+}
+
+const STARTERS: Record<string, SandboxStarter> = {
   php: { run: 'php main.php', files: [{ path: 'main.php', content: '<?php\n\necho "Hello from PHP " . PHP_VERSION . PHP_EOL;\n' }] },
   cpp: {
     run: 'g++ -std=c++20 -Wall -o /tmp/main main.cpp && /tmp/main',
+    localize: (content) => content.replace('Hello from C++', t('Hello from C++')),
     files: [{ path: 'main.cpp', content: '#include <iostream>\n\nint main() {\n    std::cout << "Hello from C++" << std::endl;\n    return 0;\n}\n' }],
   },
   python: { run: 'python main.py', files: [{ path: 'main.py', content: 'import sys\n\nprint(f"Hello from Python {sys.version.split()[0]}")\n' }] },
+  [ML_SANDBOX_ENVIRONMENT]: ML_STARTER,
   javascript: { run: 'node main.js', files: [{ path: 'main.js', content: 'console.log(`Hello from Node ${process.version}`)\n' }] },
   typescript: { run: 'tsx main.ts', files: [{ path: 'main.ts', content: 'const greet = (who: string): string => `Hello, ${who}!`\nconsole.log(greet("TypeScript"))\n' }] },
   go: {
@@ -37,18 +49,22 @@ const STARTERS = {
 
 export const DEFAULT_SANDBOX_LANGUAGE = 'php'
 
-export function hasSandboxStarter(language) {
+export function hasSandboxStarter(language: string) {
   return Object.hasOwn(STARTERS, language)
 }
 
-export function getSandboxStarter(language) {
-  const { files, run } = STARTERS[language]
+export function sandboxPractice(language: string) {
+  return hasSandboxStarter(language) ? STARTERS[language].practice?.() : undefined
+}
+
+export function getSandboxStarter(language: string) {
+  const { files, run, localize = t } = STARTERS[language]
   return {
     run,
     mainFile: files[files.length - 1].path,
     files: files.map(({ path, content }) => ({
       path,
-      content: language === 'cpp' ? content.replace('Hello from C++', t('Hello from C++')) : t(content),
+      content: localize(content),
     })),
   }
 }

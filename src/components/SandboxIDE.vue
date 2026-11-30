@@ -138,7 +138,8 @@ function removeIssue(idx) {
 }
 
 // Store the resizable terminal panel height locally.
-const panelH = shallowRef(Number(safeGet('dl-panel-h')) || (props.language === 'python-ml' ? 375 : 260))
+const savedPanelHeight = shallowRef(Number(safeGet('dl-panel-h')))
+const panelH = computed(() => savedPanelHeight.value || (hasScript.value ? 375 : 260))
 function safeGet(k) {
   try {
     return localStorage.getItem(k)
@@ -152,7 +153,7 @@ function startDrag(e) {
   const startY = e.clientY
   const startH = panelH.value
   const max = Math.max(200, (e.target.closest('.ide')?.clientHeight || 700) - 160)
-  const move = (ev) => (panelH.value = Math.min(max, Math.max(110, startH + (startY - ev.clientY))))
+  const move = (ev) => (savedPanelHeight.value = Math.min(max, Math.max(110, startH + (startY - ev.clientY))))
   endDrag = () => {
     window.removeEventListener('mousemove', move)
     window.removeEventListener('mouseup', endDrag)
@@ -171,7 +172,7 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
 </script>
 
 <template>
-  <section class="ide">
+  <section class="ide" :class="{ 'script-ready': hasScript && phase === 'ready' }">
     <div v-if="phase !== 'ready'" class="overlay">
       <template v-if="phase === 'opening'">
         <UiSpinner />
@@ -239,11 +240,11 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
         <template #end>
         <span class="grow" />
         <UiButton class="pbtn" size="sm" :disabled="!!running" :title="t('Restore starter files')" @click="reset"><Icon name="refresh" :size="14" :stroke="2.4" />{{ t('Starter files') }}</UiButton>
-        <UiButton class="pbtn" size="sm" :disabled="!!running || !testCommand" :title="t('Enter the test command in the terminal')" @click="runInTerminal">{{ t('$ in terminal') }}</UiButton>
+        <UiButton v-if="testCommand" class="pbtn" size="sm" :disabled="!!running" :title="t('Enter the test command in the terminal')" @click="runInTerminal">{{ t('$ in terminal') }}</UiButton>
         <UiButton v-if="hasScript && mainFile" class="pbtn run run-script" size="sm" variant="ghost-green" :loading="scriptRunning" :disabled="!!running || phase !== 'ready'" @click="runScript">
           ▶ {{ t('Run {0}', [mainFile]) }}
         </UiButton>
-        <UiButton class="pbtn run" size="sm" variant="ghost-green" :loading="testRunning" :disabled="!!running || !testCommand || phase !== 'ready'" @click="runTestsClick">
+        <UiButton v-if="testCommand" class="pbtn run" size="sm" variant="ghost-green" :loading="testRunning" :disabled="!!running || phase !== 'ready'" @click="runTestsClick">
           ▶ {{ runLabel || t('Run tests') }}
         </UiButton>
         </template>
@@ -303,6 +304,9 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
   border-bottom-width: 5px;
   border-radius: 18px;
   overflow: hidden;
+}
+.ide.script-ready {
+  box-shadow: 0 8px 24px -18px var(--color-accent);
 }
 .overlay {
   position: absolute;
@@ -458,6 +462,11 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-3);
+}
+.script-ready .status {
+  border-top-color: var(--color-accent-border);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 12%, var(--color-accent-soft)), var(--color-accent-soft) 55%);
+  color: var(--color-accent-ink);
 }
 .save-error {
   padding: 6px 16px;

@@ -40,13 +40,6 @@ export function wsIdFor(id: unknown) {
   return String(id).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80)
 }
 
-/** Merge over into base by file path. */
-export function mergeFiles(base: WorkspaceFile[] | undefined, ...over: (WorkspaceFile[] | undefined)[]): WorkspaceFile[] {
-  const map = new Map((base || []).map((f) => [f.path, f]))
-  for (const list of over) for (const f of list || []) map.set(f.path, f)
-  return [...map.values()]
-}
-
 export function terminalUrl(ws: string) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${location.host}/api/sandbox/${ws}/term`

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 import type { WorkspaceFile } from '../../domain.ts'
-import { isCsvFile, MAX_CSV_PREVIEW_SIZE, parseCsv } from '../../lib/csv.ts'
+import { isCompactCsvPreview, isCsvFile, MAX_CSV_PREVIEW_SIZE, parseCsv } from '../../lib/csv.ts'
 import { numberFormatter, t } from '../../lib/i18n.ts'
 import DatasetPreview from '../sandbox/DatasetPreview.vue'
 import { UiButton, UiDialog, UiIconButton, UiTag } from '../ui/index.ts'
@@ -23,7 +23,7 @@ function preview(path: string) {
 function dimensions({ table }: (typeof datasets.value)[number]) {
   return table.hasMoreRows
     ? t('Showing the first {0} rows.', [num(table.rows.length)])
-    : t('{0} rows × {1} columns', [num(table.rows.length), num(table.columnCount)])
+    : t('Rows {0} · Columns {1}', [num(table.rows.length), num(table.columnCount)])
 }
 </script>
 
@@ -35,7 +35,7 @@ function dimensions({ table }: (typeof datasets.value)[number]) {
       <span class="file"><strong>{{ dataset.path }}</strong><small class="muted">{{ dimensions(dataset) }}</small></span>
       <span class="preview">{{ t('Preview') }}</span>
     </UiButton>
-    <UiDialog v-if="selected" v-model:open="open" class="dataset-dialog" :title="selected.path" :description="dimensions(selected)">
+    <UiDialog v-if="selected" v-model:open="open" class="dataset-dialog" :class="{ compact: isCompactCsvPreview(selected.table) }" :title="selected.path" :description="dimensions(selected)">
       <UiIconButton autofocus class="close" icon="x" variant="outlined" :label="t('Close')" @click="open = false" />
       <DatasetPreview v-if="open" :table="selected.table" />
       <template #actions>
@@ -51,6 +51,8 @@ function dimensions({ table }: (typeof datasets.value)[number]) {
   display: flex;
   gap: var(--space-2);
   justify-content: flex-start;
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
   padding: var(--space-2);
   font: var(--weight-bold) var(--text-base) var(--font);
   text-transform: none;
@@ -58,7 +60,11 @@ function dimensions({ table }: (typeof datasets.value)[number]) {
   text-align: start;
   white-space: normal;
 }
-.csv-badge { flex: none; font-family: var(--mono); }
+.csv-badge {
+  flex: none;
+  font-family: var(--mono);
+  background: color-mix(in srgb, var(--color-accent) 15%, var(--color-accent-soft));
+}
 .file { display: grid; min-width: 0; flex: 1; gap: var(--space-1); overflow-wrap: anywhere; }
 .file small { font-size: var(--text-xs); }
 .preview { color: var(--color-accent-ink); font-size: var(--text-sm); }
@@ -68,6 +74,7 @@ function dimensions({ table }: (typeof datasets.value)[number]) {
   padding: clamp(var(--space-4), 2.4vw, var(--space-8));
   background: var(--bg);
 }
+.datasets .dataset-dialog.compact { width: min(500px, calc(100vw - 24px)); }
 .dataset-dialog :deep(.ui-dialog-title) { margin: 0; padding-inline-end: var(--space-10); overflow-wrap: anywhere; }
 .dataset-dialog :deep(.ui-dialog-description) { color: var(--muted); margin: var(--space-1) 0 var(--space-5); }
 .dataset-dialog :deep(.ui-dialog-actions) { margin-top: var(--space-4); }

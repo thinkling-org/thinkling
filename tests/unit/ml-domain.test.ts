@@ -6,6 +6,7 @@ import tar from 'tar-stream'
 import { describe, expect, it, vi } from 'vitest'
 import { columnStats, correlations, histogram, parseCsv, trainingFromOutput } from '../../src/lib/csv.ts'
 import { planDomain, sandboxEnvironment } from '../../src/lib/plan-domains.ts'
+import { getSandboxStarter } from '../../src/lib/sandbox-starters.ts'
 import { readRunArtifacts } from '../../server/run-artifacts.ts'
 import type { LessonKind, Plan } from '../../src/domain.ts'
 
@@ -35,16 +36,61 @@ describe('plan domains', () => {
     expect(task.schema.properties.domain).toEqual({ type: 'string', enum: ['programming', 'machine-learning'] })
     expect(task.schema.required).toContain('domain')
     expect(task.prompt).toContain('"domain": "machine-learning"')
+    expect(task.prompt).toContain('loads and inspects a bundled CSV')
+    const lesson = task.schema.properties.modules.items.properties.lessons.items
+    expect(lesson.properties.activity.enum).toEqual(['standard', 'interactive', 'dataset'])
   })
 
   it('uses the ML sandbox rules only for machine learning plans in Docker', () => {
     const ml = lessonTask({ profile, plan: plan({ domain: 'machine-learning' }), moduleIndex: 0, lessonIndex: 0, runtime: 'docker' })
     expect(ml.prompt).toContain('scikit-learn 1.5')
     expect(ml.prompt).toContain('thinkling.log(epoch=e, loss=l, val_loss=v)')
+    expect(ml.prompt).toContain('use the attached CSV or include one in "files"')
     expect(ml.prompt).toContain('Lesson: Lesson (code, python)')
     const python = lessonTask({ profile, plan: plan(), moduleIndex: 0, lessonIndex: 0, runtime: 'docker' })
     expect(python.prompt).toContain('Use only the language standard library')
     expect(python.prompt).not.toContain('scikit-learn')
+  })
+
+  it('ships the same CSV that the ML starter reads, with the training script selected', () => {
+    const starter = getSandboxStarter(sandboxEnvironment({ domain: 'machine-learning' }))
+    expect(starter.mainFile).toBe('train.py')
+    const csv = starter.files.find(({ path }) => path === 'housing.csv')!
+    expect(parseCsv(csv.content)).toMatchObject({ columns: ['area', 'rooms', 'year', 'price'], hasMoreRows: false })
+    expect(parseCsv(csv.content).rows).toHaveLength(36)
+    expect(starter.files.find(({ path }) => path === starter.mainFile)?.content).toContain('pd.read_csv("housing.csv")')
+  })
+
+  it.each([
+    { runtime: 'docker', language: 'python', extension: 'py', source: 'pd.read_csv("dataset.csv")' },
+    { runtime: 'review', language: 'python', extension: 'py', source: 'pd.read_csv("dataset.csv")' },
+    { runtime: 'docker', language: 'php', extension: 'php', source: '<?php fgetcsv(fopen("dataset.csv", "r"));' },
+  ] as const)('attaches the planned dataset by declaration in $language ($runtime)', ({ runtime, language, extension, source }) => {
+    const authoredPlan = plan(language === 'python' ? { domain: 'machine-learning' } : { language })
+    authoredPlan.modules[0].lessons[0].activity = 'dataset'
+    const task = lessonTask({ profile, plan: authoredPlan, moduleIndex: 0, lessonIndex: 0, runtime })
+    const datasetCsv = 'area,price\n50,300\n70,420\n'
+    const fileName = `main.${extension}`
+    const code = {
+      type: 'code', stage: 'practice', usesDataset: true, fileName, solution: source,
+      ...(runtime === 'docker' && {
+        files: [{ path: fileName, content: '# TODO' }],
+        solutionFiles: [{ path: fileName, content: source }],
+        testFiles: [{ path: `tests/check.${extension}`, content: 'check dataset' }],
+        testCommand: `${language} tests/check.${extension}`,
+      }),
+    }
+    expect(task.schema.required).toContain('datasetCsv')
+    const unrelated = { ...code, stage: 'check', usesDataset: false }
+    const lesson = task.decode({ datasetCsv, exercises: [code, unrelated] })
+    expect(lesson).not.toHaveProperty('datasetCsv')
+    expect(lesson.exercises[0]).toMatchObject({
+      datasetFile: 'dataset.csv', files: expect.arrayContaining([{ path: 'dataset.csv', content: datasetCsv }]),
+    })
+    expect(lesson.exercises[0]).not.toHaveProperty('usesDataset')
+    expect(lesson.exercises[1]).not.toHaveProperty('datasetFile')
+    expect(() => task.decode({ datasetCsv, exercises: [{ ...code, usesDataset: false }] })).toThrow()
+    expect(() => task.decode({ datasetCsv: 'empty', exercises: [code] })).toThrow()
   })
 
   it('defines an ML sandbox image that ships the thinkling helper', () => {

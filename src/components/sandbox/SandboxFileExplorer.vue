@@ -2,9 +2,10 @@
 import { t } from '../../lib/i18n.ts'
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 import { fileBadge } from '../../lib/sandbox-file-types.ts'
+import { isCsvFile } from '../../lib/csv.ts'
 import type { PropType } from 'vue'
 import type { WorkspaceEntry } from '../../domain.ts'
-import { UiIconButton } from '../ui/index.ts'
+import { UiButton, UiIconButton, UiInput, UiTag } from '../ui/index.ts'
 
 const props = defineProps({
   entries: { type: Array as PropType<WorkspaceEntry[]>, required: true },
@@ -71,20 +72,20 @@ const visibleFiles = computed(() => {
     <form v-if="naming" class="new-file" :aria-label="t('New file')" :aria-busy="creating" @submit.prevent="submitCreate" @keydown.esc.stop.prevent="cancelCreate">
       <label>
         {{ t('File path') }}
-        <input ref="nameInput" v-model="name" type="text" :disabled="creating" :aria-invalid="!!error" autocomplete="off" spellcheck="false" @input="error = ''" />
+        <UiInput ref="nameInput" v-model="name" class="file-input" :disabled="creating" :aria-invalid="!!error" autocomplete="off" spellcheck="false" @input="error = ''" />
       </label>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="new-file-actions">
-        <button type="submit" :disabled="creating || !name.trim()">{{ t('Create file') }}</button>
-        <button type="button" :disabled="creating" @click="cancelCreate">{{ t('Cancel') }}</button>
+        <UiButton class="file-action" type="submit" size="sm" variant="primary" :disabled="creating || !name.trim()">{{ t('Create file') }}</UiButton>
+        <UiButton class="file-action" size="sm" :disabled="creating" @click="cancelCreate">{{ t('Cancel') }}</UiButton>
       </div>
     </form>
-    <button
+    <UiButton
       v-for="entry in visibleFiles"
       :key="entry.path"
-      type="button"
+      variant="link"
       class="node"
-      :class="{ dir: entry.dir, on: entry.path === active }"
+      :class="{ dir: entry.dir, on: entry.path === active, csv: !entry.dir && isCsvFile(entry.path) }"
       :style="{ paddingLeft: `${10 + entry.depth * 12}px` }"
       :disabled="entry.dir"
       :aria-current="entry.path === active ? 'true' : undefined"
@@ -93,8 +94,8 @@ const visibleFiles = computed(() => {
     >
       <span class="ni">{{ entry.dir ? '▾' : fileBadge(entry.path) }}</span>
       <span class="nn">{{ entry.name }}{{ entry.dir && entry.skipped ? '/…' : '' }}</span>
-      <span v-if="entry.test" class="tt">test</span>
-    </button>
+      <UiTag v-if="entry.test" class="tt" tone="green">test</UiTag>
+    </UiButton>
   </aside>
 </template>
 
@@ -132,21 +133,14 @@ const visibleFiles = computed(() => {
   display: grid;
   gap: 6px;
 }
-.new-file input {
+.file-input {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 7px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+  padding: var(--space-2);
+  border-radius: var(--radius-xs);
   font-family: var(--mono);
-  font-size: 12px;
-}
-.new-file input:focus-visible {
-  outline: 2px solid var(--mint);
-  outline-offset: 1px;
+  font-size: var(--text-xs);
 }
 .new-file p {
   color: var(--red);
@@ -159,22 +153,11 @@ const visibleFiles = computed(() => {
   gap: 5px;
   margin-top: 8px;
 }
-.new-file-actions button {
-  padding: 5px 7px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-.new-file-actions button[type='submit'] {
-  background: var(--mint-soft);
-  color: var(--mint-light);
-}
-.new-file-actions button:disabled {
-  opacity: .5;
-  cursor: default;
+.file-action {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  letter-spacing: normal;
+  text-transform: none;
 }
 .node {
   width: 100%;
@@ -189,16 +172,24 @@ const visibleFiles = computed(() => {
   text-align: left;
   font-family: var(--mono);
   font-size: 12.5px;
+  font-weight: var(--weight-medium);
   color: var(--text-3);
   cursor: pointer;
 }
-.node:hover:not(:disabled) {
+.node:not(.on):hover:not(:disabled) {
   background: var(--surface);
+  color: var(--text-3);
 }
 .node.on {
   background: var(--mint-soft);
   color: var(--mint-light);
   box-shadow: inset 2px 0 var(--mint);
+}
+.node.csv:not(.on) {
+  background: color-mix(in srgb, var(--color-accent-soft) 55%, var(--surface-2));
+}
+.node.csv:not(.on):hover {
+  background: var(--color-accent-soft);
 }
 .node.dir {
   color: var(--muted);
@@ -209,11 +200,14 @@ const visibleFiles = computed(() => {
   flex: none;
   font-size: 10px;
   font-weight: 700;
-  color: #ffcb6b;
+  color: var(--color-warning-ink);
   text-align: center;
 }
 .node.dir .ni {
   color: var(--muted);
+}
+.node.csv .ni {
+  color: var(--color-accent-ink);
 }
 .nn {
   flex: 1;
@@ -225,10 +219,6 @@ const visibleFiles = computed(() => {
 .tt {
   font-size: 10px;
   font-family: var(--font);
-  font-weight: 800;
-  color: var(--green-light);
-  background: var(--green-soft);
-  border-radius: 5px;
-  padding: 0 5px;
+  padding: 0 var(--space-1);
 }
 </style>

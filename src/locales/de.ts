@@ -1,4 +1,7 @@
 export default {
+  "The model did not produce the activity chosen for this lesson.": "Das Modell hat die für diese Lektion gewählte Aktivität nicht erstellt.",
+  "Practice with a CSV dataset": "Mit einem CSV-Datensatz üben",
+  "Inspect housing.csv, then run train.py. Change TEST_SIZE or EPOCHS and compare the training and validation loss.": "Sieh dir housing.csv an und führe train.py aus. Ändere TEST_SIZE oder EPOCHS und vergleiche Trainings- und Validierungsverlust.",
   "Preview": "Vorschau",
   "Columns": "Spalten",
   "Numeric": "Numerisch",
@@ -763,7 +766,7 @@ export default {
   "Dataset": "Datensatz",
   "View": "Ansicht",
   "Loading…": "Wird geladen…",
-  "{0} rows × {1} columns": "{0} Zeilen × {1} Spalten",
+  "Rows {0} · Columns {1}": "Zeilen {0} · Spalten {1}",
   "Showing the first {0} rows.": "Die ersten {0} Zeilen werden angezeigt.",
   "Showing the first {0} columns.": "Die ersten {0} Spalten werden angezeigt.",
   "Showing the first {0} numeric columns.": "Die ersten {0} numerischen Spalten werden angezeigt.",

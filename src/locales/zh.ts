@@ -1,4 +1,7 @@
 export default {
+  "The model did not produce the activity chosen for this lesson.": "模型未生成本课选定的练习。",
+  "Practice with a CSV dataset": "用 CSV 数据集练习",
+  "Inspect housing.csv, then run train.py. Change TEST_SIZE or EPOCHS and compare the training and validation loss.": "查看 housing.csv，然后运行 train.py。修改 TEST_SIZE 或 EPOCHS，对比训练损失和验证损失。",
   "Preview": "预览",
   "Columns": "列",
   "Numeric": "数值",
@@ -763,7 +766,7 @@ export default {
   "Dataset": "数据集",
   "View": "视图",
   "Loading…": "加载中…",
-  "{0} rows × {1} columns": "{0} 行 × {1} 列",
+  "Rows {0} · Columns {1}": "行数 {0} · 列数 {1}",
   "Showing the first {0} rows.": "显示前 {0} 行。",
   "Showing the first {0} columns.": "显示前 {0} 列。",
   "Showing the first {0} numeric columns.": "显示前 {0} 个数值列。",

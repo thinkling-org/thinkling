@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mergeFiles, sandbox, terminalUrl, wsIdFor } from '../../src/lib/sandbox.ts'
+import { sandbox, terminalUrl, wsIdFor } from '../../src/lib/sandbox.ts'
+import { mergeFiles } from '../../src/lib/workspace-files.ts'
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock) })

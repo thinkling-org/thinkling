@@ -290,7 +290,7 @@ describe('plugins in prompts', () => {
   it('offers an installed plugin as an interactive exercise in lessons that use it', async () => {
     await installExample()
     const lesson = lessonTask({ profile, plan: plan(['examples/number-line']), moduleIndex: 0, lessonIndex: 0 })
-    const exercise = lesson.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'interactive').properties
+    const exercise = lesson.schema.properties.activityCard.properties
     expect(exercise.interaction.anyOf[0].properties.target).toEqual({ type: 'number' })
     expect(lesson.prompt).toContain('  - "examples/number-line": the learner marks a value on a number line')
   })

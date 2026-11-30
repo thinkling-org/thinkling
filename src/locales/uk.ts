@@ -1,4 +1,7 @@
 export default {
+  "The model did not produce the activity chosen for this lesson.": "Модель не створила завдання, вибране для цього уроку.",
+  "Practice with a CSV dataset": "Практика з набором даних CSV",
+  "Inspect housing.csv, then run train.py. Change TEST_SIZE or EPOCHS and compare the training and validation loss.": "Перегляньте housing.csv і запустіть train.py. Змініть TEST_SIZE або EPOCHS і порівняйте втрати на навчанні й валідації.",
   "Preview": "Перегляд",
   "Columns": "Стовпці",
   "Numeric": "Числа",
@@ -763,7 +766,7 @@ export default {
   "Dataset": "Набір даних",
   "View": "Вигляд",
   "Loading…": "Завантаження…",
-  "{0} rows × {1} columns": "рядків: {0} × стовпців: {1}",
+  "Rows {0} · Columns {1}": "Рядки {0} · Стовпці {1}",
   "Showing the first {0} rows.": "Показано перші рядки: {0}.",
   "Showing the first {0} columns.": "Показано перші {0} стовпців.",
   "Showing the first {0} numeric columns.": "Показано перші {0} числових стовпців.",

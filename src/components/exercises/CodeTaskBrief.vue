@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../../lib/i18n.ts'
-import { computed, shallowRef, watch } from 'vue'
+import { computed } from 'vue'
 import CodeBlock from '../CodeBlock.vue'
 import Markdown from '../Markdown.vue'
 import ExerciseSupport from './ExerciseSupport.vue'
@@ -9,7 +9,6 @@ import { useLessonSupport } from '../../composables/useLessonSupport.ts'
 import { allTestsPassed } from '../../lib/runner.ts'
 import type { PropType } from 'vue'
 import type { Exercise, TestRun } from '../../domain.ts'
-import { UiChip } from '../ui/index.ts'
 
 const props = defineProps({
   exercise: { type: Object as PropType<Exercise>, required: true },
@@ -20,17 +19,6 @@ const props = defineProps({
   busy: Boolean,
 })
 const support = useLessonSupport()
-
-const tools = computed(() => (props.exercise.toolbox || []).filter((tool) => tool?.name?.trim()))
-
-const openTool = shallowRef(null)
-const activeTool = computed(() => tools.value.find((tool) => tool.name === openTool.value) || null)
-watch(() => props.exercise.id, () => { openTool.value = null })
-
-function toggleTool(name) {
-  support?.mark(props.exercise.id, 'syntax')
-  openTool.value = openTool.value === name ? null : name
-}
 
 const reqState = computed(() => {
   const r = props.run
@@ -87,26 +75,6 @@ const failNote = computed(() => {
       <span v-else-if="reqState === 'todo'" class="hint-note">{{ t('Run the tests to update the checklist.') }}</span>
     </div>
 
-    <div v-if="tools.length" class="group">
-      <span class="label">{{ t('Useful tools · click to learn more') }}</span>
-      <div class="chips">
-        <UiChip
-          v-for="t in tools"
-          :key="t.name"
-          :class="{ on: openTool === t.name }"
-          :pressed="openTool === t.name"
-          @click="toggleTool(t.name)"
-        >{{ t.name }}</UiChip>
-      </div>
-      <div v-if="activeTool" class="tool-desc">
-        <code>{{ activeTool.name }}</code>
-        <Markdown inline tag="span" :src="activeTool.description" />
-      </div>
-    </div>
-    <div v-if="exercise.example" class="card box">
-      <span class="label">{{ t('Example') }}</span>
-      <Markdown :src="exercise.example" class="ex-md" />
-    </div>
     <details v-if="showSolution && exercise.solution" class="card box sol" :open="exercise.stage === 'practice'" @toggle="($event.target as HTMLDetailsElement).open && support?.mark(exercise.id, 'solution')">
       <summary class="label">{{ t('Reference solution') }}</summary>
       <CodeBlock :code="exercise.solution" :language="language" :file-name="fileName" />
@@ -115,11 +83,6 @@ const failNote = computed(() => {
       <summary class="label">{{ t('Reference solution') }}</summary>
       <CodeBlock v-for="f in exercise.solutionFiles" :key="f.path" :code="f.content" :language="language" :file-name="f.path" />
     </details>
-    <div v-if="exercise.runtime === 'docker'" class="card box hint">
-      <span class="label">{{ t('Environment') }}</span>
-      <span>{{ t('A real container with no network access. Edit files and run commands in the terminal. Tests:') }}</span>
-      <code>{{ exercise.testCommand }}</code>
-    </div>
   </section>
 </template>
 
@@ -266,48 +229,6 @@ const failNote = computed(() => {
   font-weight: 600;
   color: #8a939a;
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.chip {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
-  padding: 6px 10px;
-  border-radius: 10px;
-  cursor: pointer;
-  background: var(--surface);
-  color: var(--code-ink);
-  border: 2px solid var(--border);
-}
-.chip:hover {
-  border-color: #3a4247;
-}
-.chip.on {
-  background: var(--mint-soft);
-  color: var(--mint-light);
-  border-color: var(--mint);
-}
-.tool-desc {
-  background: #112622;
-  border: 2px solid var(--mint-border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #e4e8eb;
-  animation: dl-pop 0.2s ease-out;
-}
-.tool-desc code {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--mint-light);
-}
 .box {
   padding: 16px;
   display: flex;
@@ -315,28 +236,11 @@ const failNote = computed(() => {
   gap: 10px;
   border-radius: 16px;
 }
-.ex-md :deep(pre) {
-  margin: 0;
-  font-size: 13px;
-}
 .sol summary {
   cursor: pointer;
 }
 .sol[open] {
   gap: 12px;
-}
-.hint {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-3);
-}
-.hint code {
-  font-size: 12px;
-  color: var(--green-light);
-  background: var(--bg-deep);
-  border-radius: 8px;
-  padding: 6px 8px;
-  overflow-wrap: anywhere;
 }
 @container (max-width: 760px) {
   .task {

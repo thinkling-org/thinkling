@@ -1,4 +1,7 @@
 export default {
+  "The model did not produce the activity chosen for this lesson.": "モデルがこのレッスンで選択されたアクティビティを生成できませんでした。",
+  "Practice with a CSV dataset": "CSV データセットで練習",
+  "Inspect housing.csv, then run train.py. Change TEST_SIZE or EPOCHS and compare the training and validation loss.": "housing.csv の内容を確認し、train.py を実行します。TEST_SIZE または EPOCHS を変えて、訓練損失と検証損失を比較しましょう。",
   "Preview": "プレビュー",
   "Columns": "列",
   "Numeric": "数値",
@@ -763,7 +766,7 @@ export default {
   "Dataset": "データセット",
   "View": "表示",
   "Loading…": "読み込み中…",
-  "{0} rows × {1} columns": "{0} 行 × {1} 列",
+  "Rows {0} · Columns {1}": "行数 {0} · 列数 {1}",
   "Showing the first {0} rows.": "最初の {0} 行を表示しています。",
   "Showing the first {0} columns.": "最初の{0}列を表示しています。",
   "Showing the first {0} numeric columns.": "最初の{0}列の数値データを表示しています。",

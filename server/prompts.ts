@@ -10,7 +10,8 @@ import type { BlockSpec } from '../src/blocks/schema.ts'
 import { envFor } from './sandbox.ts'
 import { languageName } from '../src/lib/languages.ts'
 import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
-import type { CodeTrace, Exercise, ExerciseStage, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
+import { ACTIVITY_TYPES, DATASET_FILE, includePlannedActivity, plannedActivity } from './lesson-activities.ts'
+import type { CodeTrace, Exercise, ExerciseStage, LessonActivity, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 
 const LANGUAGES = [
   'javascript', 'typescript', 'python', 'go', 'rust', 'java', 'csharp', 'cpp',
@@ -57,6 +58,7 @@ const planSchema = (blocks: readonly BlockSpec[]) => obj({
           title: str,
           kind: { type: 'string', enum: LESSON_KINDS },
           focus: str,
+          activity: { type: 'string', enum: ACTIVITY_TYPES },
           blocks: arr({ type: 'string', enum: blocks.map((block) => block.id) }),
         }),
       ),
@@ -87,12 +89,13 @@ function planRules(blocks: readonly BlockSpec[]) {
   - "test": a module assessment. This is always the last lesson of each module.
 - Choose "kind" based on the skill, not the plan's programming language. Use "code" and "output" only for reading or writing code, such as implementing a token bucket or an idempotent consumer. Use "design" or "theory" for estimation, architecture, trade-offs, and failure behavior, even if the learner requests coding tasks. Most lessons in a system design plan should use these two kinds.
 - "focus": one sentence about a concrete skill the learner will acquire or reinforce.
-- "blocks": 0–2 interactive visualizations the lesson's worked example may use, chosen from the catalog below. Pick the ones that let the learner observe this lesson's mechanism; prefer one. Use [] for "test" lessons and when none fits. The lesson author can only use the blocks you list.
+- "activity": choose the main practice for the skill. Use "interactive" when the learner should solve a task in a gradable block; use "dataset" for hands-on CSV work in "code", "mixed" or "test" lessons. Use "standard" for questions, explanations and other code tasks. Vary activities by what the learner needs to do.
+- "blocks": 0–2 relevant blocks from the catalog. For "interactive", include at least one gradable block: ${exerciseBlocks(blocks).map(({ id }) => id).join(', ')}. For "test", choose only blocks the learner can solve. Use [] when no block fits.
 ${blockCatalog(blocks)}
 - Make lesson titles brief and specific (2–5 words).
 - "language": the plan's main programming language for the editor and coding lessons.
 - "domain": "machine-learning" when the plan is mainly about machine learning: training and evaluating models, neural networks, data science modelling. Then set "language" to "python". Otherwise "programming".
-- Machine learning plans build intuition before APIs: data and features, regression and loss, gradient descent, classification and decision boundaries, evaluation (train/test split, overfitting, confusion matrix, precision and recall), then models and pipelines in scikit-learn. Let learners adjust a model in a block before they train one in code; use "code" and "mixed" lessons for real training in the sandbox.
+- Machine learning plans pair intuition with code from the first module. Include an early "code" lesson where the learner loads and inspects a bundled CSV, with "activity": "dataset". If working with datasets is a main goal, put it first in new plans. Choose dataset practice for preprocessing or training and interactive practice for manipulating models or metrics when a block fits.
 - Use seniority and experience to set the pace. Infer concept familiarity from the learner's own description. Draw examples from their known languages, tools, and work situations.
 - For interview preparation, teach and practice first, then use the module assessment for an interview simulation. Include algorithms when they fit the stated goal.`
 }
@@ -182,7 +185,7 @@ export function refinePlanTask({ description, minutesPerDay, style, brief, plan,
       title: m.title,
       week: m.week,
       description: m.description,
-      lessons: m.lessons.map((l) => ({ title: l.title, kind: l.kind, focus: l.focus, blocks: l.blocks, done: l.status === 'done' })),
+      lessons: m.lessons.map((l) => ({ title: l.title, kind: l.kind, focus: l.focus, activity: l.activity, blocks: l.blocks, done: l.status === 'done' })),
     })),
   }
   return {
@@ -209,7 +212,7 @@ Return the complete revised plan.`,
 const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum: values })
 const fileArr = arr(obj({ path: str, content: str }))
 
-function exerciseSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime?: Runtime) {
+function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
   const assessment = kind === 'test'
   const practiceOrCheck: ExerciseStage[] = assessment ? ['check'] : ['practice', 'check']
   const item = (type: Exercise['type'], stages: ExerciseStage[], fields: Record<string, unknown>) =>
@@ -228,9 +231,9 @@ function exerciseSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime?
     ...(blocks.length && { visualization: visualizationSchema(blocks) }),
   }))
   if (kind !== 'design') variants.push(item('code', practiceOrCheck, {
-    title: str, codeLanguage: str, requirements: arr(str), toolbox: arr(obj({ name: str, description: str })),
-    example: str, expectedOutput: str, fileName: str, ...feedback,
+    title: str, codeLanguage: str, requirements: arr(str), expectedOutput: str, fileName: str, ...feedback,
     syntax: arr(obj({ title: str, code: str, explanation: str })),
+    ...(activity === 'dataset' && { usesDataset: bool }),
     ...(runtime === 'docker'
       ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
       : { starterCode: str, tests: str, solution: str }),
@@ -238,20 +241,26 @@ function exerciseSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime?
   if (exerciseBlocks(blocks).length) variants.push(item('interactive', practiceOrCheck, {
     interaction: interactionSchema(blocks), ...feedback,
   }))
-  return { anyOf: variants }
+  return variants
 }
 
-const lessonSchema = (blocks: readonly BlockSpec[], kind: LessonKind, runtime?: Runtime) => obj({
-  intro: obj({
-    summary: str,
-    outcomes: arr(str),
-    relevance: str,
-    focus: str,
-    hero: arr(obj({ text: str, label: str, kind: { type: 'string', enum: ['input', 'operation', 'value', 'result', 'symbol'] } })),
-  }),
-  exercises: arr(exerciseSchema(blocks, kind, runtime)),
-  flashcards: arr(obj({ front: str, back: str })),
-})
+function lessonSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
+  const cards = exerciseSchemas(blocks, kind, runtime, activity)
+  const interactive = activity === 'interactive' && cards.find(({ properties }) => properties.type.enum[0] === 'interactive')
+  return obj({
+    intro: obj({
+      summary: str,
+      outcomes: arr(str),
+      relevance: str,
+      focus: str,
+      hero: arr(obj({ text: str, label: str, kind: { type: 'string', enum: ['input', 'operation', 'value', 'result', 'symbol'] } })),
+    }),
+    ...(activity === 'dataset' && { datasetCsv: str }),
+    ...(interactive && { activityCard: obj({ ...interactive.properties, stage: enumString(kind === 'test' ? 'check' : 'practice') }) }),
+    exercises: arr({ anyOf: interactive ? cards.filter((card) => card !== interactive) : cards }),
+    flashcards: arr(obj({ front: str, back: str })),
+  })
+}
 
 const CHECK_BY_KIND = {
   theory: 'one "open" or "choice" that checks understanding of the mechanism',
@@ -266,13 +275,11 @@ const RUNNABLE = ['javascript', 'typescript']
 function codeRules(lang: string, runtime?: Runtime, environment = lang) {
   if (runtime === 'docker') {
     const env = envFor(environment)
-    const ml = environment === 'python-ml'
     return `
-- Docker runs offline in /workspace (${env?.label || lang}). ${ml ? 'Use numpy, pandas, scikit-learn and matplotlib from the image, or the standard library.' : 'Use only the language standard library.'}
-- "files": 1–3 small starter files with relative paths. "fileName" selects the main editable file. "solutionFiles" has the same paths and any explicitly required learner-created files. Supply project configuration unless initializing it is the task. Put build output under /tmp.
-- "testFiles": a minimal harness under tests/, with 3–6 fast deterministic tests. Print PASS <name> or FAIL <name> :: <reason> per test, reporting every failure when possible. Exit 0 only if all pass. "testCommand": one Bash command, e.g. \`${env?.testExample || 'bash tests/run.sh'}\`.${ml ? `
-- Use a small bundled dataset or seeded synthetic data. Keep CSVs under 60 rows and training to seconds. Use random_state where supported. Test importable functions, score ranges and leakage prevention. Put script execution under __main__.
-- Use plt.show(), thinkling.show(df.head(8), "name"), thinkling.report(r2=...), thinkling.log(epoch=e, loss=l, val_loss=v) or thinkling.log_model(model) when the output teaches the concept. Never test these helpers.` : ''}`
+- Docker runs offline in /workspace (${env?.label || lang}).
+- "files": 1–3 small starter files with relative paths. "fileName" selects the main editable file. "solutionFiles" replaces the changed files and adds explicitly required learner-created files. Supply project configuration unless initializing it is the task. Put build output under /tmp.
+- "testFiles": a minimal harness under tests/, with 3–6 fast deterministic tests. Print PASS <name> or FAIL <name> :: <reason> per test, reporting every failure when possible. Exit 0 only if all pass. "testCommand": one Bash command, e.g. \`${env?.testExample || 'bash tests/run.sh'}\`.
+${env?.codeInstructions ?? '- Use only the language standard library.'}`
   }
   if (!RUNNABLE.includes(lang) || runtime === 'review') {
     return '- AI reviews the code without executing it. In "tests" list 3–5 input → result cases in Markdown.'
@@ -320,11 +327,19 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
   const available = selected.length ? selectBlocks(selected, availableBlockSpecs()) : []
   const blocks: BlockSpec[] = []
   for (const block of available) {
-    const candidate = lessonSchema([...blocks, block], lesson.kind, runtime)
+    const selectedBlocks = [...blocks, block]
+    const candidate = lessonSchema(selectedBlocks, lesson.kind, runtime, plannedActivity(lesson, runtime, selectedBlocks))
     if (JSON.stringify(JSON.stringify(candidate)).length <= LESSON_SCHEMA_ARG_LIMIT) blocks.push(block)
     if (blocks.length === 2) break
   }
   const interactive = exerciseBlocks(blocks).length > 0
+  const activity = plannedActivity(lesson, runtime, blocks)
+  const activityStage = assessment ? 'check' : 'practice'
+  const activityRules = activity === 'interactive'
+    ? `\n- Put the main "${activityStage}" task in "activityCard" as an "interactive" card. It counts toward the sequence below. Put the remaining cards in "exercises".\n`
+    : activity === 'dataset'
+      ? `\n- Put the shared CSV in "datasetCsv" once, with a header and 2–60 data rows. On every code card, set "usesDataset" to true if its reference solution reads "${DATASET_FILE}", otherwise false. At least one "${activityStage}" card must use it. Name the file in those cards and omit it from file arrays.\n`
+      : ''
   const productive = design
     ? interactive ? '"open" or "interactive"' : '"open"'
     : interactive ? '"open", "code" or "interactive"' : '"open" or "code"'
@@ -348,11 +363,12 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
 ${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}`
 
   return {
-    schema: lessonSchema(blocks, lesson.kind, runtime),
+    schema: lessonSchema(blocks, lesson.kind, runtime, activity),
+    ...(activity !== 'standard' && { decode: (data: unknown) => includePlannedActivity(data, { activity, blocks, assessment, runtime }) }),
     prompt: `Prepare one short lesson.
 
 ## Sequence
-${sequence}
+${sequence}${activityRules}
 
 ## Introduction and teaching
 - "summary": 1–2 sentences introducing a practical problem. "outcomes": 3 short skills in the form used after “learn to”. "relevance": link to the learner's goal. "focus": what to watch without revealing the answer.
@@ -365,7 +381,7 @@ ${domain === 'machine-learning' ? '- Show how a change affects a metric or error
 Follow the schema for each card type. Use an empty string or array for inapplicable fields that exist in that type.
 ${assessment ? '' : '- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to 8 lines of example code where useful, a brief explanation and 2–3 key points.\n'}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
 - "open": one question, a concise reference answer and a key point per criterion.
-${design ? '' : `- "code": 3–5 requirements, 2–5 relevant tools and a short usage example. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
+${design ? '' : `- "code": 3–5 requirements. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
 ${codeRules(lang, runtime, sandboxEnvironment(plan))}\n`}${visualization}${interaction}
 - Give 2–4 concise flashcards for the key concepts.
 
@@ -443,8 +459,8 @@ ${fmtRun(starterRun)}
 
 ## Repair
 Find and fix the cause, such as a compile error, incorrect path or command, wrong expected value, missing PASS/FAIL output, or an unavailable dependency. Preserve the explicit requirements, including any required module path. The container has no network. Return complete "files", "testFiles", "solutionFiles" and "testCommand". In "note", summarize the fix in one sentence.
-
-${codeRules(lang, 'docker')}`,
+${exercise.datasetFile ? `Keep the attached "${exercise.datasetFile}" unchanged. It is restored automatically, so omit it from output file arrays.\n` : ''}
+${codeRules(lang, 'docker', exercise.environment || lang)}`,
     }
   }
   return {
