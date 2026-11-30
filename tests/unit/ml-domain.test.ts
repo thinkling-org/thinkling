@@ -3,12 +3,22 @@ import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import tar from 'tar-stream'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { columnStats, correlations, histogram, parseCsv, trainingFromOutput } from '../../src/lib/csv.ts'
 import { planDomain, sandboxEnvironment } from '../../src/lib/plan-domains.ts'
 import { getSandboxStarter } from '../../src/lib/sandbox-starters.ts'
 import { readRunArtifacts } from '../../server/run-artifacts.ts'
 import type { LessonKind, Plan } from '../../src/domain.ts'
+
+const { docker, container } = vi.hoisted(() => {
+  const container = { inspect: vi.fn(), exec: vi.fn(), getArchive: vi.fn() }
+  const docker = {
+    getImage: vi.fn(), getContainer: vi.fn(),
+    modem: { demuxStream: (stream: Readable, stdout: NodeJS.WritableStream) => stream.pipe(stdout) },
+  }
+  return { docker, container }
+})
+vi.mock('../../server/docker-connect.ts', () => ({ initialDocker: () => ({ docker, endpoint: null }) }))
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'thinkling-ml-'))
 vi.stubEnv('THINKLING_DATA', dataDir)
@@ -103,6 +113,45 @@ describe('plan domains', () => {
 })
 
 describe('run artifacts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    docker.getImage.mockReturnValue({ inspect: async () => ({}) })
+    docker.getContainer.mockReturnValue(container)
+    container.inspect.mockResolvedValue({
+      Config: { Image: SB.envFor('python-ml')!.image, Labels: { 'codenoms.hardened': '1' } },
+      State: { Running: true },
+    })
+  })
+
+  it.each([true, false])('collects a script run and cleans it up with archive available = %s', async (available) => {
+    container.exec.mockImplementation(async ({ Cmd }: { Cmd: string[] }) => {
+      const training = Cmd.at(-1) === 'python train.py'
+      return {
+        start: async () => Readable.from(training ? ['training output\n'] : []),
+        inspect: async () => ({ ExitCode: training && !available ? 137 : 0 }),
+      }
+    })
+    container.getArchive.mockImplementation(async ({ path: outputPath }: { path: string }) => {
+      if (!available) throw new Error('The script produced no artifact archive')
+      const archive = tar.pack()
+      const directory = outputPath.split('/').at(-1)
+      archive.entry({ name: `${directory}/training.jsonl` }, '{"epoch":1,"loss":0.4}\n')
+      archive.finalize()
+      return Readable.from(archive)
+    })
+
+    const run = await SB.execIn('ml-artifacts', 'python-ml', 'python train.py', { artifacts: true })
+    expect(run).toEqual({
+      output: 'training output\n', exitCode: available ? 0 : 137, timedOut: !available,
+      artifacts: { figures: [], tables: [], metrics: {}, training: available ? [{ epoch: 1, loss: 0.4 }] : [] },
+    })
+    const [{ path: outputPath }] = container.getArchive.mock.calls[0]
+    expect(container.exec).toHaveBeenNthCalledWith(1, expect.objectContaining({ Env: [`THINKLING_OUT=${outputPath}`] }))
+    expect(container.exec).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      Cmd: ['timeout', '-s', 'KILL', '5', 'bash', '-c', `rm -rf -- ${outputPath}`],
+    }))
+  })
+
   it('collects bounded regular files from the requested run directory', async () => {
     const archive = tar.pack()
     archive.entry({ name: 'run/figures/01.png' }, Buffer.from([137, 80, 78, 71]))
