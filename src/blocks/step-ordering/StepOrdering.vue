@@ -208,8 +208,8 @@ function reset() {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  border-color: var(--purple);
-  background: var(--purple-soft);
+  border-color: var(--mint);
+  background: var(--mint-soft);
   animation: enter 0.2s ease-out;
 }
 .piece.placed:disabled {
@@ -237,7 +237,7 @@ function reset() {
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
   font-weight: 700;
 }

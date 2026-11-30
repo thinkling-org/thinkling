@@ -1,6 +1,6 @@
 type Point = { x: number; y: number }
 type RegressionPoint = Point & { xFraction: number }
-type RegressionParameters = { start: number; rise: number }
+export type RegressionParameters = { start: number; rise: number }
 
 function mean(values: readonly number[]) {
   return values.reduce((sum, value) => sum + value, 0) / values.length
@@ -30,7 +30,7 @@ export function buildRegressionModel(points: unknown) {
   const spread = yMax - yMin
   const ySpan = spread ? Math.max(spread, Math.abs(yMax) * Number.EPSILON * 32) : Math.abs(yMax) * 0.1 || 1
   const padding = ySpan * 0.2
-  const startRange = [Math.min(yMin, start) - padding, Math.max(yMax, start) + padding]
+  const startRange = [Math.min(yMin, start) - padding, Math.max(yMax, start) + padding] as const
   const maxRise = Math.max(ySpan * 1.5, Math.abs(rise) + padding)
   if (!Number.isFinite(maxRise / xSpan)) return null
 
@@ -41,16 +41,22 @@ export function buildRegressionModel(points: unknown) {
     xSpan,
     yRange: [Math.min(startRange[0], start + rise - padding), Math.max(startRange[1], start + rise + padding)],
     startRange,
-    riseRange: [-maxRise, maxRise],
+    riseRange: [-maxRise, maxRise] as const,
     initial: { start: yMin - padding / 2, rise: 0 },
     fit: { start, rise },
   }
 }
+
+export type RegressionModel = NonNullable<ReturnType<typeof buildRegressionModel>>
 
 export function evaluateRegression({ data }: { data: readonly RegressionPoint[] }, { start, rise }: RegressionParameters) {
   const rows = data.map((point) => {
     const predicted = start + rise * point.xFraction
     return { ...point, predicted, residual: point.y - predicted }
   })
-  return { rows, mse: mean(rows.map(({ residual }) => residual ** 2)) }
+  return {
+    rows,
+    mse: mean(rows.map(({ residual }) => residual ** 2)),
+    mae: mean(rows.map(({ residual }) => Math.abs(residual))),
+  }
 }

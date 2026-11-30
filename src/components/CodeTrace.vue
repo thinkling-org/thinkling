@@ -280,8 +280,8 @@ onBeforeUnmount(() => {
   letter-spacing: 0.08em;
   border-radius: 8px;
   padding: 5px 10px;
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .fn {
   margin-left: auto;
@@ -307,8 +307,8 @@ onBeforeUnmount(() => {
 }
 .ln.on {
   opacity: 1;
-  background: #1e1a33;
-  box-shadow: inset 4px 0 0 var(--purple);
+  background: #112622;
+  box-shadow: inset 4px 0 0 var(--mint);
 }
 .ln.skipped .src {
   text-decoration: line-through;
@@ -323,7 +323,7 @@ onBeforeUnmount(() => {
   color: var(--faint);
 }
 .ln.on .no {
-  color: var(--purple-light);
+  color: var(--mint-light);
   font-weight: 700;
 }
 .ghost {
@@ -354,9 +354,9 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 .cb.primary {
-  background: var(--purple);
-  border-bottom-color: var(--purple-dark);
-  color: #fff;
+  background: var(--mint);
+  border-bottom-color: var(--mint-dark);
+  color: var(--color-on-accent);
 }
 .cb:disabled {
   opacity: 0.35;
@@ -384,11 +384,11 @@ onBeforeUnmount(() => {
   margin-left: 8px;
 }
 .dot.past {
-  background: var(--purple-dark);
+  background: var(--mint-dark);
 }
 .dot.cur {
   width: 24px;
-  background: var(--purple);
+  background: var(--mint);
 }
 .cnt {
   font-weight: 900;

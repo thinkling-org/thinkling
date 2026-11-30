@@ -10,12 +10,16 @@ import { spec as logicCircuit } from './logic-circuit/spec.ts'
 import { spec as stepOrdering } from './step-ordering/spec.ts'
 import { spec as diagnosis } from './diagnosis/spec.ts'
 import { spec as systemSim } from './system-sim/spec.ts'
+import { spec as decisionBoundary } from './decision-boundary/spec.ts'
+import { spec as gradientDescent } from './gradient-descent/spec.ts'
+import { spec as confusionMatrix } from './confusion-matrix/spec.ts'
 import { blockSchema } from './schema.ts'
 import type { BlockSpec } from './schema.ts'
 
 export const BLOCK_SPECS: readonly BlockSpec[] = [
   codeComparison, linearRegression, codeDefinitions, stepTrace, stateInspector,
   valueChart, logicCircuit, stepOrdering, diagnosis, systemSim,
+  decisionBoundary, gradientDescent, confusionMatrix,
 ]
 
 export const BLOCK_IDS = BLOCK_SPECS.map((spec) => spec.id)
@@ -35,14 +39,13 @@ export function stampBlockVersion<T extends { type?: unknown }>(
   return spec ? { ...data, blockVersion: spec.version } : data
 }
 
-/**
- * Blocks the lesson generator may use, in catalog order, out of the available ones
- * (built-in plus installed plugins). Lessons from plans made before the planner chose
- * blocks have no `blocks` field and get every built-in block, never plugins.
- */
-export function selectBlocks(ids?: readonly string[] | null, available: readonly BlockSpec[] = BLOCK_SPECS): readonly BlockSpec[] {
-  if (!Array.isArray(ids)) return BLOCK_SPECS
-  return available.filter((spec) => ids.includes(spec.id))
+/** Select installed blocks in the order requested by the lesson. */
+export function selectBlocks(ids: readonly string[], available: readonly BlockSpec[] = BLOCK_SPECS): readonly BlockSpec[] {
+  const byId = new Map(available.map((spec) => [spec.id, spec]))
+  return [...new Set(ids)].flatMap((id) => {
+    const spec = byId.get(id)
+    return spec ? [spec] : []
+  })
 }
 
 /** One line per block for the planner: id and summary only, never the full spec. */
@@ -63,12 +66,10 @@ export function visualizationInstructions(specs: readonly BlockSpec[] = BLOCK_SP
 /** The blocks among `specs` that can be interactive exercises. */
 export const exerciseBlocks = (specs: readonly BlockSpec[]) => specs.filter((spec) => spec.exercise)
 
-/** Schema of an exercise's `interaction`: null or the task data of one exercise-capable block. */
+/** Task data of one exercise-capable block. Only interactive cards have this field. */
 export function interactionSchema(specs: readonly BlockSpec[]) {
   const blocks = exerciseBlocks(specs)
-  return blocks.length
-    ? { anyOf: [{ type: 'null' }, ...blocks.map((spec) => blockSchema({ ...spec, schema: spec.exercise.schema }))] }
-    : { type: 'null' }
+  return { anyOf: blocks.map((spec) => blockSchema({ ...spec, schema: spec.exercise.schema })) }
 }
 
 /** Model instructions for the exercise mode of the given blocks, as a nested Markdown list. */

@@ -112,9 +112,9 @@ const fmt = (n) => n.toLocaleString(uiLocale())
   color: var(--text);
 }
 .item.active {
-  background: var(--purple-soft);
-  border-color: var(--purple);
-  color: var(--purple-light);
+  background: var(--mint-soft);
+  border-color: var(--mint);
+  color: var(--mint-light);
 }
 .badge {
   margin-left: auto;

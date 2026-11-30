@@ -76,7 +76,7 @@ defineExpose({
         ref="sandbox"
         v-model:issues="issues"
         :ws-id="wsIdFor(exercise.id)"
-        :language="language"
+        :language="exercise.environment || language"
         :seed-files="seedFiles"
         :test-command="exercise.testCommand"
         :test-paths="testPaths"

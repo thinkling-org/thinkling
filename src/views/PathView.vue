@@ -82,7 +82,7 @@ onMounted(async () => {
                 <span class="pop-k">{{ t(LESSON_KINDS[l.kind]?.label || 'Lesson') }}</span>
                 <strong>{{ l.title }}</strong>
                 <span class="pop-f">{{ l.focus }}</span>
-                <UiButton v-if="l.status === 'current'" block style="color: var(--purple)" @click="start(l)">{{ t('Start +20 XP') }}</UiButton>
+                <UiButton v-if="l.status === 'current'" block style="color: var(--color-on-accent)" @click="start(l)">{{ t('Start +20 XP') }}</UiButton>
                 <UiButton v-else-if="l.status === 'done'" block @click="start(l)">{{ t('Review +5 XP') }}</UiButton>
                 <span v-else class="pop-lock"><Icon name="lock" :size="16" />{{ t('Complete earlier lessons') }}</span>
               </div>
@@ -189,8 +189,20 @@ onMounted(async () => {
   justify-content: space-between;
 }
 .banner.current {
-  background: var(--purple);
-  border-bottom-color: var(--purple-dark);
+  background: var(--mint);
+  border-bottom-color: var(--mint-dark);
+}
+.banner.current .b-l,
+.banner.current .b-title,
+.banner.current .b-btn,
+.banner.current .b-btn:hover {
+  color: var(--color-on-accent);
+}
+.banner.current .b-btn {
+  border-color: rgba(0, 0, 0, 0.3);
+}
+.banner.current .b-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
 }
 .banner.done {
   background: var(--green-dark);
@@ -292,9 +304,9 @@ onMounted(async () => {
 .node.current {
   width: 92px;
   height: 86px;
-  background: var(--purple);
-  box-shadow: 0 8px 0 var(--purple-dark), 0 0 0 10px var(--purple-ring);
-  color: #fff;
+  background: var(--mint);
+  box-shadow: 0 8px 0 var(--mint-dark), 0 0 0 10px var(--mint-ring);
+  color: var(--color-on-accent);
 }
 .node.locked {
   background: var(--border);
@@ -316,8 +328,8 @@ onMounted(async () => {
   top: calc(100% + 14px);
   z-index: 10;
   width: 300px;
-  background: var(--purple);
-  color: #fff;
+  background: var(--mint);
+  color: var(--color-on-accent);
   border-radius: 18px;
   padding: 16px;
   display: flex;
@@ -335,10 +347,11 @@ onMounted(async () => {
   border: 9px solid transparent;
   border-top: 0;
   border-bottom-color: inherit;
-  border-bottom-color: var(--purple);
+  border-bottom-color: var(--mint);
 }
 .pop.done {
   background: var(--green-dark);
+  color: #fff;
 }
 .pop.done::before {
   border-bottom-color: var(--green-dark);
@@ -372,7 +385,7 @@ onMounted(async () => {
 .pop .btn {
   background: #fff;
   border-color: #fff;
-  border-bottom-color: #d6d6e6;
+  border-bottom-color: #c9d6d3;
 }
 .pop.done .btn {
   color: var(--green-dark);

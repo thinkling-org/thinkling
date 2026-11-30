@@ -11,13 +11,16 @@
   --muted: #9aa3ab;
   --faint: #7f8a93;
 
-  --purple: #7c5cff;
-  --purple-dark: #5b3fd9;
-  --purple-soft: #261f45;
-  --purple-ring: #2a2445;
-  --purple-light: #d3c9ff;
-  --purple-link: #b4a3ff;
-  --code-ink: #c4b5ff;
+  /* Brand mint. Text on it is dark (--mint-ink); white on mint fails contrast. */
+  --mint: #19c2a4;
+  --mint-dark: #0e8f79;
+  --mint-ink: #0b2e28;
+  --mint-soft: #10302b;
+  --mint-ring: #14332e;
+  --mint-border: #1e4a42;
+  --mint-light: #a8f0e2;
+  --mint-link: #6fe0ca;
+  --code-ink: #7ee8d4;
 
   --green: #3ddc84;
   --green-dark: #23a35e;
@@ -46,11 +49,14 @@
   --flame: #ff8a3d;
 
   /* Semantic aliases: prefer these in new code, so a palette change stays in one place. */
-  --color-accent: var(--purple);
-  --color-accent-strong: var(--purple-dark);
-  --color-accent-soft: var(--purple-soft);
-  --color-accent-ink: var(--purple-light);
-  --color-link: var(--purple-link);
+  --color-accent: var(--mint);
+  --color-accent-strong: var(--mint-dark);
+  --color-accent-soft: var(--mint-soft);
+  --color-accent-ink: var(--mint-light);
+  --color-accent-border: var(--mint-border);
+  /* Text and icons drawn on a solid accent background. */
+  --color-on-accent: var(--mint-ink);
+  --color-link: var(--mint-link);
   --color-success: var(--green);
   --color-success-soft: var(--green-soft);
   --color-success-ink: var(--green-light);
@@ -132,10 +138,10 @@ body {
 }
 
 a {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 a:hover {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 
 button,
@@ -147,7 +153,7 @@ select {
 }
 
 :focus-visible {
-  outline: 3px solid var(--purple-link);
+  outline: 3px solid var(--mint-link);
   outline-offset: 2px;
 }
 
@@ -203,13 +209,13 @@ h3 {
   filter: grayscale(0.4);
 }
 .btn-primary {
-  background: var(--purple);
-  border-color: var(--purple);
-  border-bottom-color: var(--purple-dark);
-  color: #fff;
+  background: var(--mint);
+  border-color: var(--mint);
+  border-bottom-color: var(--mint-dark);
+  color: var(--color-on-accent);
 }
 .btn-primary:hover {
-  color: #fff;
+  color: var(--color-on-accent);
 }
 .btn-green {
   background: var(--green);
@@ -265,13 +271,13 @@ h3 {
   background: none;
   border: none;
   padding: var(--space-1) 0;
-  color: var(--purple-link);
+  color: var(--mint-link);
   font-weight: var(--weight-bold);
   font-size: var(--text-base);
   cursor: pointer;
 }
 .link-btn:hover {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 
 /* ------------------------------------------------------------ icon buttons */
@@ -341,9 +347,9 @@ h3 {
 }
 .chip[aria-pressed='true'],
 .chip[aria-checked='true'] {
-  background: var(--purple-soft);
-  color: var(--purple-light);
-  border-color: var(--purple);
+  background: var(--mint-soft);
+  color: var(--mint-light);
+  border-color: var(--mint);
 }
 
 /* ------------------------------------------------------------ karty */
@@ -393,9 +399,9 @@ h3 {
   background: var(--green-soft);
   color: var(--green-light);
 }
-.tag-purple {
-  background: var(--purple-soft);
-  color: var(--purple-light);
+.tag-accent {
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .tag-neutral {
   background: var(--surface-2);
@@ -445,7 +451,7 @@ h3 {
   resize: vertical;
 }
 .field:focus {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 .input {
   width: 100%;
@@ -459,7 +465,7 @@ h3 {
   outline: none;
 }
 .input:focus {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 
 /* ------------------------------------------------------------ markdown */
@@ -509,7 +515,7 @@ h3 {
   margin: 0.8em 0 0.4em;
 }
 .md a {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .md blockquote {
   margin: 0.6em 0;
@@ -620,8 +626,8 @@ h3 {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 3px solid #3a3260;
-  border-top-color: var(--purple-link);
+  border: 3px solid var(--mint-border);
+  border-top-color: var(--mint-link);
   animation: dl-spin 0.9s linear infinite;
   flex: none;
 }

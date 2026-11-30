@@ -96,11 +96,11 @@ pre {
   white-space: pre;
 }
 .ln.active {
-  background: var(--purple-soft);
-  box-shadow: -3px 0 var(--purple-link);
+  background: var(--mint-soft);
+  box-shadow: -3px 0 var(--mint-link);
 }
 .ln.active .no {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 .no {
   width: 2.2em;
@@ -121,7 +121,7 @@ pre {
 }
 :deep(.def-term) {
   border: 0;
-  border-bottom: 2px dashed var(--purple-link);
+  border-bottom: 2px dashed var(--mint-link);
   border-radius: 4px 4px 0 0;
   padding: 0 2px;
   background: none;
@@ -131,13 +131,13 @@ pre {
 }
 :deep(.def-term:hover),
 :deep(.def-term.active) {
-  background: var(--purple-soft);
+  background: var(--mint-soft);
 }
 :deep(.def-term.active) {
   border-bottom-style: solid;
 }
 :deep(.code-term:hover),
 :deep(.code-term[aria-expanded='true']) {
-  background: var(--purple-soft);
+  background: var(--mint-soft);
 }
 </style>

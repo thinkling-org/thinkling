@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "Mostra i quadrati degli errori",
+  "Mean absolute error": "Errore assoluto medio",
+  "Points": "Punti",
+  "Reset line": "Ripristina la retta",
   "Fit a line to the data": "Adatta una retta ai dati",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "Grafico di adattamento. Asse orizzontale: {0}. Asse verticale: {1}.",
   "Legend": "Legenda",

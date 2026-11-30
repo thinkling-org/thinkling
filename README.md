@@ -137,6 +137,8 @@ In **Settings**, each provider has its own model and effort choice (remembered w
 
 ## Dictation
 
+Install it from **Settings → Dictation**.
+
 In any focused text field, click the microphone or press **Alt+Shift+M**. Click again to stop recording, and the
 recognized text is inserted at the cursor. Thinkling transcribes locally with Faster Whisper
 (`small` model, CPU int8).

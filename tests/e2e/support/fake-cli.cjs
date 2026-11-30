@@ -16,6 +16,7 @@ if (args.includes('--version')) {
   process.stdin.on('end', () => {
     const tasks = [
       ['refinePlan', 'Revise the existing study plan'],
+      ['understand', "Read a learner's description of what they want to learn"],
       ['plan', 'Create a personalized programming study plan'],
       ['lesson', 'Prepare one short lesson.'],
       ['gradeOpen', "Grade the learner's answer"],
@@ -36,11 +37,12 @@ if (args.includes('--version')) {
     }
     if (args.includes('-o')) {
       fs.writeFileSync(args[args.indexOf('-o') + 1], typeof response.data === 'string' ? response.data : JSON.stringify(response.data))
-      console.log('E2E response complete')
+      console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 120, cached_input_tokens: 40, output_tokens: 25, reasoning_output_tokens: 5 } }))
     } else {
       const data = response.data
       console.log(JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: JSON.stringify(data) } } }))
-      console.log(JSON.stringify({ type: 'result', structured_output: data, result: typeof data === 'string' ? data : JSON.stringify(data) }))
+      const usage = { input_tokens: 80, cache_read_input_tokens: 30, cache_creation_input_tokens: 10, output_tokens: 25 }
+      console.log(JSON.stringify({ type: 'result', usage, structured_output: data, result: typeof data === 'string' ? data : JSON.stringify(data) }))
     }
   })
 }

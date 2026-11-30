@@ -71,7 +71,7 @@ watch(activeTerm, async (term, _, onCleanup) => {
   z-index: 80;
   width: min(320px, calc(100vw - 16px));
   padding: 12px 14px;
-  border: 1px solid var(--purple-ring);
+  border: 1px solid var(--mint-ring);
   border-radius: 12px;
   background: var(--surface-2);
   box-shadow: 0 12px 30px #0006;
@@ -80,7 +80,7 @@ watch(activeTerm, async (term, _, onCleanup) => {
   line-height: 1.45;
 }
 .glossary-panel strong {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 .glossary-panel p {
   margin: 4px 0 0;

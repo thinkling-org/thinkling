@@ -5,7 +5,7 @@ import { computed, ref, useId, watch } from 'vue'
 import Markdown from '../../components/Markdown.vue'
 
 const props = defineProps({ config: { type: Object, required: true } })
-const COLORS = ['var(--blue)', 'var(--green)', 'var(--yellow)', 'var(--red)', 'var(--purple-link)', 'var(--flame)']
+const COLORS = ['var(--blue)', 'var(--green)', 'var(--yellow)', 'var(--red)', 'var(--mint-link)', 'var(--flame)']
 const DASHES = ['', '8 5', '', '3 4', '', '10 4 2 4']
 const clipId = useId()
 const W = 560
@@ -132,7 +132,7 @@ const barWidth = (v) => `${Math.max(2, Math.log10(Math.abs(v) + 1) / Math.log10(
   font-size: 12px;
 }
 .cursor {
-  stroke: var(--purple);
+  stroke: var(--mint);
   stroke-width: 2;
   stroke-dasharray: 4 4;
 }
@@ -154,10 +154,10 @@ const barWidth = (v) => `${Math.max(2, Math.log10(Math.abs(v) + 1) / Math.log10(
   width: 100%;
   margin: 0;
   height: 28px;
-  accent-color: var(--purple);
+  accent-color: var(--mint);
 }
 .slider strong {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 .values {
   display: grid;
@@ -215,7 +215,7 @@ const barWidth = (v) => `${Math.max(2, Math.log10(Math.abs(v) + 1) / Math.log10(
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
   font-weight: 700;
 }

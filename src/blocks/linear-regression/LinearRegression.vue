@@ -1,36 +1,52 @@
 <script setup lang="ts">
-import { numberFormatter, uiLocale } from '../../lib/i18n.ts'
+import { numberFormatter } from '../../lib/i18n.ts'
 import { t } from './messages.ts'
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { evaluateRegression } from './regression.ts'
-import Markdown from '../../components/Markdown.vue'
-import { UiButton } from '../../components/ui/index.ts'
+import type { RegressionModel, RegressionParameters } from './regression.ts'
+import MlPlotLayout from '../MlPlotLayout.vue'
+import CodeTutor from '../../components/CodeTutor.vue'
+import { UiButton, UiCard, UiChip, UiRange } from '../../components/ui/index.ts'
 
-const props = defineProps({ config: { type: Object, required: true } })
-const canvas = ref(null)
-const size = ref({ width: 0, height: 0 })
-const parameters = ref({ ...props.config.model.initial })
+const props = defineProps<{ config: { instruction: string; xLabel: string; yLabel: string; model: RegressionModel } }>()
+const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
+const size = shallowRef({ width: 0, height: 0 })
+const parameters = shallowRef({ ...props.config.model.initial })
+const showSquares = shallowRef(false)
 const result = computed(() => evaluateRegression(props.config.model, parameters.value))
 const tickFormat = numberFormatter({ notation: 'compact', maximumSignificantDigits: 4 })
 const numberFormat = numberFormatter({ maximumSignificantDigits: 6 })
+const scientific = numberFormatter({ notation: 'scientific', maximumSignificantDigits: 3 })
 const sliderSteps = 1000
-let resizeObserver
-let animation
+let resizeObserver: ResizeObserver | undefined
+let animation = 0
 
-function formatNumber(value, formatter = numberFormat) {
+function formatNumber(value: number, formatter = numberFormat) {
   const magnitude = Math.abs(value)
   return magnitude && (magnitude < 0.001 || magnitude >= 1e9)
-    ? value.toExponential(2).replace('.', uiLocale() === 'pl' ? ',' : '.')
+    ? scientific(value)
     : formatter(value)
 }
 
-function sliderPosition(value, [min, max]) {
-  return Math.round((value - min) / (max - min) * sliderSteps)
+function slider(key: keyof RegressionParameters, range: 'riseRange' | 'startRange') {
+  return computed({
+    get() {
+      const [min, max] = props.config.model[range]
+      return Math.round((parameters.value[key] - min) / (max - min) * sliderSteps)
+    },
+    set(position: number) {
+      cancelAnimationFrame(animation)
+      const [min, max] = props.config.model[range]
+      parameters.value = { ...parameters.value, [key]: min + (max - min) * position / sliderSteps }
+    },
+  })
 }
+const risePosition = slider('rise', 'riseRange')
+const startPosition = slider('start', 'startRange')
 
-function updateParameter(key, [min, max], position) {
+function resetLine() {
   cancelAnimationFrame(animation)
-  parameters.value[key] = min + (max - min) * (Number(position) / sliderSteps)
+  parameters.value = { ...props.config.model.initial }
 }
 
 function showBestFit() {
@@ -42,7 +58,7 @@ function showBestFit() {
   }
   const origin = { ...parameters.value }
   const beganAt = performance.now()
-  const advance = (now) => {
+  const advance = (now: number) => {
     const progress = Math.min((now - beganAt) / 320, 1)
     if (progress >= 1) {
       parameters.value = { ...fit }
@@ -58,10 +74,7 @@ function showBestFit() {
   animation = requestAnimationFrame(advance)
 }
 
-watch(() => props.config.model, (model) => {
-  cancelAnimationFrame(animation)
-  parameters.value = { ...model.initial }
-})
+watch(() => props.config.model, resetLine)
 
 onMounted(() => {
   const plot = canvas.value
@@ -93,7 +106,7 @@ watchPostEffect(() => {
   if (plot.height !== pixelHeight) plot.height = pixelHeight
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.clearRect(0, 0, width, height)
-  ctx.font = `600 12px ${style.fontFamily}`
+  ctx.font = `${color('--weight-medium')} ${color('--text-xs')} ${color('--mono')}`
 
   const { xMin, xSpan, yRange: [yMin, yMax] } = props.config.model
   const xTicks = width < 440 ? 2 : 4
@@ -124,6 +137,10 @@ watchPostEffect(() => {
     ctx.fillText(label, left - 8, position)
   })
   segment(left, top, left, bottom)
+  for (let index = 1; index <= xTicks; index++) {
+    const position = x(index / xTicks)
+    segment(position, top, position, bottom)
+  }
   ctx.stroke()
   ctx.textAlign = 'center'
   xLabels.forEach((label, index) => ctx.fillText(label, x(index / xTicks), bottom + 14))
@@ -133,7 +150,15 @@ watchPostEffect(() => {
   ctx.rect(left - 5, top - 5, right - left + 10, bottom - top + 10)
   ctx.clip()
   const { rows } = result.value
-  ctx.strokeStyle = color('--muted')
+  if (showSquares.value) {
+    ctx.fillStyle = color('--color-danger-soft')
+    for (const row of rows) {
+      const length = Math.abs(y(row.y) - y(row.predicted))
+      ctx.fillRect(Math.min(x(row.xFraction), right - length), Math.min(y(row.y), y(row.predicted)), length, length)
+    }
+  }
+  ctx.strokeStyle = color('--color-danger')
+  ctx.lineWidth = 1.5
   ctx.setLineDash([4, 4])
   ctx.beginPath()
   for (const row of rows) {
@@ -143,19 +168,20 @@ watchPostEffect(() => {
   ctx.stroke()
 
   const { start, rise } = parameters.value
-  ctx.strokeStyle = color('--blue')
+  ctx.strokeStyle = color('--color-accent')
   ctx.lineWidth = 3
   ctx.setLineDash([])
   ctx.beginPath()
   segment(left, y(start), right, y(start + rise))
   ctx.stroke()
 
-  ctx.fillStyle = color('--yellow')
+  ctx.fillStyle = color('--text')
   ctx.strokeStyle = color('--surface')
   ctx.lineWidth = 1.5
+  const pointRadius = width < 480 ? 4.5 : 6
   for (const row of rows) {
     ctx.beginPath()
-    ctx.arc(x(row.xFraction), y(row.y), 4.5, 0, 2 * Math.PI)
+    ctx.arc(x(row.xFraction), y(row.y), pointRadius, 0, 2 * Math.PI)
     ctx.fill()
     ctx.stroke()
   }
@@ -163,49 +189,79 @@ watchPostEffect(() => {
 })
 
 const slope = computed(() => parameters.value.rise / props.config.model.xSpan)
+const equationX = computed(() => {
+  const xMin = props.config.model.xMin
+  return xMin ? `(x ${xMin > 0 ? '−' : '+'} ${formatNumber(Math.abs(xMin))})` : 'x'
+})
 </script>
 
 <template>
-  <section class="card viz regression" :aria-label="t('Fit a line to the data')">
-    <Markdown class="instruction" :src="config.instruction" />
-    <div>
-      <div class="axis-label">{{ config.yLabel }}</div>
-      <canvas ref="canvas" class="plot" role="img" :aria-label="t('Fit chart. Horizontal axis: {0}. Vertical axis: {1}.', [config.xLabel, config.yLabel])" />
-      <div class="axis-label x-label">{{ config.xLabel }}</div>
-    </div>
-    <ul class="legend" :aria-label="t('Legend')">
-      <li><span class="key point" aria-hidden="true"></span>{{ t('Observation') }}</li>
-      <li><span class="key fit" aria-hidden="true"></span>{{ t('Fitted line') }}</li>
-      <li><span class="key residual" aria-hidden="true"></span>{{ t('Prediction error') }}</li>
-    </ul>
-    <div class="controls">
-      <label>
-        <span>{{ t('Slope') }} <strong>{{ formatNumber(slope) }}</strong></span>
-        <input
-          type="range"
-          min="0"
-          :max="sliderSteps"
-          :value="sliderPosition(parameters.rise, config.model.riseRange)"
-          :aria-valuetext="formatNumber(slope)"
-          @input="updateParameter('rise', config.model.riseRange, ($event.target as HTMLInputElement).value)"
-        />
-      </label>
-      <label>
-        <span>{{ t('Height at x =') }} {{ formatNumber(config.model.xMin) }} <strong>{{ formatNumber(parameters.start) }}</strong></span>
-        <input
-          type="range"
-          min="0"
-          :max="sliderSteps"
-          :value="sliderPosition(parameters.start, config.model.startRange)"
-          :aria-valuetext="t('{0} at x = {1}', [formatNumber(parameters.start), formatNumber(config.model.xMin)])"
-          @input="updateParameter('start', config.model.startRange, ($event.target as HTMLInputElement).value)"
-        />
-      </label>
-    </div>
-    <div class="actions">
-      <UiButton variant="primary" size="sm" @click="showBestFit">{{ t('Show best fit') }}</UiButton>
-      <div class="error">{{ t('Mean squared error') }} <output>{{ formatNumber(result.mse) }}</output></div>
-    </div>
+  <section class="regression" :aria-label="t('Fit a line to the data')">
+    <MlPlotLayout>
+      <template #plot>
+        <UiCard class="ml-card">
+          <div class="chart-header">
+            <p class="equation">
+              ŷ = <strong class="weight">{{ formatNumber(slope) }}</strong> · {{ equationX }}
+              {{ parameters.start < 0 ? '−' : '+' }}
+              <strong class="offset">{{ formatNumber(Math.abs(parameters.start)) }}</strong>
+            </p>
+            <UiChip v-model:pressed="showSquares">{{ t('Show squared errors') }}</UiChip>
+          </div>
+          <figure class="chart">
+            <div class="axis-label">{{ config.yLabel }}</div>
+            <canvas ref="canvas" class="plot" role="img" :aria-label="t('Fit chart. Horizontal axis: {0}. Vertical axis: {1}.', [config.xLabel, config.yLabel])" />
+            <div class="axis-label x-label">{{ config.xLabel }}</div>
+            <ul class="ml-legend" :aria-label="t('Legend')">
+              <li><span class="key point" aria-hidden="true"></span>{{ t('Observation') }}</li>
+              <li><span class="key fit" aria-hidden="true"></span>{{ t('Fitted line') }}</li>
+              <li><span class="key residual" aria-hidden="true"></span>{{ t('Prediction error') }}</li>
+            </ul>
+          </figure>
+        </UiCard>
+      </template>
+      <template #controls>
+        <UiCard class="ml-card metrics">
+          <dl>
+            <div class="main-metric">
+              <dt>{{ t('Mean squared error') }} <span class="metric-symbol">MSE</span></dt>
+              <dd><output :aria-label="t('Mean squared error')" aria-live="off">{{ formatNumber(result.mse) }}</output></dd>
+            </div>
+            <div>
+              <dt><abbr :title="t('Mean absolute error')">MAE</abbr></dt>
+              <dd><output :aria-label="t('Mean absolute error')" aria-live="off">{{ formatNumber(result.mae) }}</output></dd>
+            </div>
+            <div>
+              <dt>{{ t('Points') }}</dt>
+              <dd>{{ numberFormat(result.rows.length) }}</dd>
+            </div>
+          </dl>
+        </UiCard>
+
+        <UiCard class="ml-card controls">
+          <label class="ml-slider">
+            <span>{{ t('Slope') }} <strong aria-hidden="true">{{ formatNumber(slope) }}</strong></span>
+            <UiRange v-model="risePosition" :min="0" :max="sliderSteps" :aria-valuetext="formatNumber(slope)" />
+          </label>
+          <label class="ml-slider">
+            <span>{{ t('Height at x =') }} {{ formatNumber(config.model.xMin) }} <strong aria-hidden="true">{{ formatNumber(parameters.start) }}</strong></span>
+            <UiRange
+              v-model="startPosition"
+              :min="0"
+              :max="sliderSteps"
+              :aria-valuetext="t('{0} at x = {1}', [formatNumber(parameters.start), formatNumber(config.model.xMin)])"
+            />
+          </label>
+          <div class="ml-actions">
+            <UiButton variant="ghost" size="sm" @click="resetLine">{{ t('Reset line') }}</UiButton>
+            <UiButton size="sm" @click="showBestFit">{{ t('Show best fit') }}</UiButton>
+          </div>
+        </UiCard>
+
+        <CodeTutor class="instruction" :message="config.instruction" />
+      </template>
+    </MlPlotLayout>
+
     <details class="values">
       <summary>{{ t('Show data and predictions') }}</summary>
       <div class="table-scroll">
@@ -229,25 +285,45 @@ const slope = computed(() => parameters.value.rise / props.config.model.xSpan)
 
 <style scoped>
 .regression {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--space-4);
   min-width: 0;
-  padding: clamp(12px, 3vw, 20px);
 }
-.instruction {
-  color: var(--text-2);
+.chart-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  justify-content: space-between;
+}
+.equation {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: var(--weight-bold);
+  font-size: clamp(var(--text-sm), 2.5cqi, var(--text-xl));
+  overflow-wrap: anywhere;
+}
+.weight {
+  color: var(--color-accent-ink);
+}
+.offset {
+  color: var(--color-warning-ink);
+}
+.chart {
+  margin: 0;
+  min-width: 0;
 }
 .plot {
   display: block;
   width: 100%;
-  height: clamp(205px, 35vw, 270px);
+  height: clamp(165px, 48cqi, 355px);
 }
 .axis-label,
-.legend,
 .values {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .axis-label {
   overflow-wrap: anywhere;
@@ -255,71 +331,60 @@ const slope = computed(() => parameters.value.rise / props.config.model.xSpan)
 .x-label {
   text-align: right;
 }
-.legend,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-.legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.chart .ml-legend { margin-top: var(--space-2); }
 .key {
-  display: inline-block;
-  width: 17px;
+  width: var(--space-4);
 }
 .point {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--yellow);
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--text);
 }
 .fit {
-  border-top: 3px solid var(--blue);
+  border-top: var(--border-width) solid var(--color-accent);
 }
 .residual {
-  border-top: 2px dashed var(--muted);
+  border-top: var(--border-width) dashed var(--color-danger);
 }
-.controls {
+.metrics dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
-  gap: 10px 20px;
-}
-.controls label {
-  display: grid;
-  gap: 4px;
-}
-.controls label span {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.controls input {
-  width: 100%;
-  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
   margin: 0;
-  accent-color: var(--blue);
 }
-.controls strong,
-.error output,
-td {
-  font-variant-numeric: tabular-nums;
+.main-metric {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-3);
 }
-.error {
+.metrics dt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1);
   color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
 }
-.error output {
-  padding-left: 5px;
+.metric-symbol {
+  color: var(--color-accent-ink);
+}
+.metrics dd {
+  margin: 0;
   color: var(--text);
-  font-weight: 800;
+  font-family: var(--mono);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+.main-metric dd {
+  font-size: clamp(var(--text-xl), 4cqi, 2.25rem);
+}
+.controls { order: -1; }
+.instruction {
+  margin-top: var(--space-1);
 }
 .values summary {
   cursor: pointer;
@@ -330,13 +395,22 @@ td {
 table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--text-2);
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 th,
 td {
   border-bottom: 1px solid var(--border);
-  padding: 4px 6px;
+  padding: var(--space-1) var(--space-2);
+}
+@container (min-width: 740px) {
+  .plot {
+    height: clamp(300px, 34cqi, 470px);
+  }
+  .controls {
+    order: 0;
+  }
 }
 </style>

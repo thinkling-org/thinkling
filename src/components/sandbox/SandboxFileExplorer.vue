@@ -145,7 +145,7 @@ const visibleFiles = computed(() => {
   font-size: 12px;
 }
 .new-file input:focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 2px solid var(--mint);
   outline-offset: 1px;
 }
 .new-file p {
@@ -169,8 +169,8 @@ const visibleFiles = computed(() => {
   cursor: pointer;
 }
 .new-file-actions button[type='submit'] {
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .new-file-actions button:disabled {
   opacity: .5;
@@ -196,9 +196,9 @@ const visibleFiles = computed(() => {
   background: var(--surface);
 }
 .node.on {
-  background: var(--purple-soft);
-  color: var(--purple-light);
-  box-shadow: inset 2px 0 var(--purple);
+  background: var(--mint-soft);
+  color: var(--mint-light);
+  box-shadow: inset 2px 0 var(--mint);
 }
 .node.dir {
   color: var(--muted);

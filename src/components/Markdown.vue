@@ -87,12 +87,12 @@ onBeforeUnmount(closeLocalDefinition)
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
-  text-decoration: underline dotted var(--purple-link);
+  text-decoration: underline dotted var(--mint-link);
   text-underline-offset: 0.19em;
   cursor: help;
 }
 .md :deep(.glossary-term:hover),
 .md :deep(.glossary-term[aria-expanded="true"]) {
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 </style>

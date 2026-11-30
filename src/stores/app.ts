@@ -5,6 +5,8 @@ import { newCard, schedule } from '../lib/srs.ts'
 import { normalizeLocale, preferredLocale } from '../lib/languages.ts'
 import { LESSON_FORMAT, validateLessonFlow } from '../lib/lesson-flow.ts'
 import { stampBlockVersion } from '../blocks/catalog.ts'
+import { sandboxEnvironment } from '../lib/plan-domains.ts'
+import { sandbox } from '../lib/sandbox.ts'
 import { installedPlugins } from '../blocks/installed.ts'
 import type {
   AppStatus, CachedLesson, Exercise, FlashcardText, LessonContent, LessonLocation,
@@ -82,6 +84,7 @@ function refreshStatuses(plan: Plan) {
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSave: Promise<unknown> = Promise.resolve()
 const inflight = new Map<string, Promise<CachedLesson>>()
+const dockerStatusRequests = new WeakMap<object, Promise<SandboxStatus>>()
 
 interface AppState extends PersistedState {
   loaded: boolean
@@ -220,9 +223,21 @@ export const useApp = defineStore('app', {
     },
 
     async refreshStatus() {
-      const [s, d] = await Promise.allSettled([getJSON<AppStatus>('/api/status'), getJSON<SandboxStatus>('/api/sandbox/status')])
-      this.status = s.status === 'fulfilled' ? s.value : { error: true, providers: {} }
-      this.docker = d.status === 'fulfilled' ? d.value : { available: false }
+      const providers = getJSON<AppStatus>('/api/status')
+        .then((status) => { this.status = status })
+        .catch(() => { this.status = { error: true, providers: {} } })
+      await Promise.all([providers, this.refreshDockerStatus()])
+    },
+
+    refreshDockerStatus(): Promise<SandboxStatus> {
+      const pending = dockerStatusRequests.get(this)
+      if (pending) return pending
+      const request = sandbox.status()
+        .catch((): SandboxStatus => ({ available: false }))
+        .then((status) => (this.docker = status))
+        .finally(() => dockerStatusRequests.delete(this))
+      dockerStatusRequests.set(this, request)
+      return request
     },
 
     /** Select browser execution, a Docker container or review by the model. */
@@ -231,6 +246,25 @@ export const useApp = defineStore('app', {
       const dockerOk = !!(this.docker?.available && this.docker.envs?.[l])
       if (l === 'javascript' || l === 'typescript') return this.settings.jsRuntime === 'docker' && dockerOk ? 'docker' : 'browser'
       return dockerOk ? 'docker' : 'review'
+    },
+
+    /**
+     * Whether opening this lesson should ask the learner to start Docker: it is not running and the
+     * lesson's code exercises would run in it (a generated lesson's Docker tasks, or a code lesson
+     * still to be generated in a language the browser cannot run).
+     */
+    lessonNeedsDocker(id: string) {
+      if (this.docker?.available) return false
+      if (this.lessonReady(id)) return this.lessons[id].exercises.some((e) => e.type === 'code' && e.runtime === 'docker')
+      return this.lessonPrefersDocker(id)
+    },
+
+    lessonPrefersDocker(id: string) {
+      const kind = this.findLesson(id)?.kind
+      const environment = sandboxEnvironment(this.plan)
+      const browser = environment === 'javascript' || environment === 'typescript'
+      const wantsDocker = browser ? this.settings.jsRuntime === 'docker' : !!environment && (!this.docker?.envs || !!this.docker.envs[environment])
+      return wantsDocker && ['code', 'mixed', 'test'].includes(kind)
     },
 
     // ------------------------------------------------------------ plan
@@ -310,22 +344,30 @@ export const useApp = defineStore('app', {
       return c
     },
 
-    ensureLesson(id: string): Promise<CachedLesson> {
+    ensureLesson(id: string, { background = false } = {}): Promise<CachedLesson> {
       if (inflight.has(id)) return inflight.get(id)
-      if (this.lessonReady(id)) {
+      const l = this.findLesson(id)
+      const environment = sandboxEnvironment(this.plan)
+      const cached = this.lessons[id]
+      const canUpgrade = l?.status !== 'done'
+        && this.lessonPrefersDocker(id) && this.runtimeFor(environment) === 'docker'
+        && cached?.exercises.some((exercise) => exercise.type === 'code' && exercise.runtime === 'review')
+        && cached.runtime !== 'docker'
+      if (this.lessonReady(id) && !canUpgrade) {
         const needs = this.lessons[id].exercises.some((e) => e.type === 'code' && !e.testsStatus)
         if (!needs || this.findLesson(id)?.status === 'done') return Promise.resolve(this.lessons[id])
         const v = this.validateLesson(id).finally(() => inflight.delete(id))
         inflight.set(id, v)
         return v
       }
-      const l = this.findLesson(id)
       if (!l) return Promise.reject(new Error(t('Lesson not found')))
       this.lessonGen[id] = { chars: 0, elapsed: 0, error: null }
+      const prefetchedRuntime = background && this.lessonPrefersDocker(id) ? this.runtimeFor(environment) : null
       let runtime: Runtime = 'browser'
-      const p = (this.docker ? Promise.resolve() : this.refreshStatus())
+      // Docker may have been started since the last check; a lesson made without it only gets AI review.
+      const p = (this.docker?.available ? Promise.resolve() : this.refreshStatus())
         .then(() => {
-          runtime = this.runtimeFor(this.plan?.language)
+          runtime = prefetchedRuntime ?? this.runtimeFor(environment)
           return ai<LessonContent>(
             'lesson',
             { profile: this.profile, plan: this.plan, moduleIndex: l.moduleIndex, lessonIndex: l.lessonIndex, weakSpots: this.weakSpots, runtime },
@@ -346,7 +388,11 @@ export const useApp = defineStore('app', {
               id: `${id}-v${LESSON_FORMAT}-e${i}`,
               ...(e.type === 'code'
                 ? runtime === 'docker' && e.testCommand && e.files?.length
-                  ? { runtime: 'docker', codeLanguage: String(this.plan.language).toLowerCase() }
+                  ? {
+                    runtime: 'docker',
+                    codeLanguage: String(this.plan.language).toLowerCase(),
+                    ...(environment !== String(this.plan.language).toLowerCase() && { environment }),
+                  }
                   : { runtime: runtime === 'docker' ? 'review' : runtime }
                 : {}),
             }))
@@ -359,7 +405,7 @@ export const useApp = defineStore('app', {
               throw new Error(t('The model returned an interactive exercise that cannot be checked.'))
             }
           }
-          this.lessons[id] = { intro: data.intro, exercises, flashcards: data.flashcards || [], generatedAt: Date.now(), format: LESSON_FORMAT }
+          this.lessons[id] = { intro: data.intro, exercises, flashcards: data.flashcards || [], generatedAt: Date.now(), format: LESSON_FORMAT, ...(runtime !== 'browser' && { runtime }) }
           return this.validateLesson(id)
         })
         .then(() => {
@@ -385,7 +431,10 @@ export const useApp = defineStore('app', {
       const list = this.allLessons
       const idx = afterId ? list.findIndex((l) => l.id === afterId) : -1
       const next = afterId ? list.slice(idx + 1).find((l) => l.status !== 'done') : this.currentLesson
-      if (next && !this.lessonReady(next.id)) this.ensureLesson(next.id).catch(() => {})
+      if (!next || this.lessonReady(next.id)) return
+      // Only opening the lesson can ask the learner to accept a fallback.
+      if (this.lessonPrefersDocker(next.id) && this.runtimeFor(sandboxEnvironment(this.plan)) !== 'docker') return
+      this.ensureLesson(next.id, { background: true }).catch(() => {})
     },
 
     completeLesson(id: string, { xp }: { xp: number }) {

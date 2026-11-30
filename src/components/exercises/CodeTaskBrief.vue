@@ -4,6 +4,7 @@ import { computed, shallowRef, watch } from 'vue'
 import CodeBlock from '../CodeBlock.vue'
 import Markdown from '../Markdown.vue'
 import ExerciseSupport from './ExerciseSupport.vue'
+import ExerciseDatasets from './ExerciseDatasets.vue'
 import { useLessonSupport } from '../../composables/useLessonSupport.ts'
 import { allTestsPassed } from '../../lib/runner.ts'
 import type { PropType } from 'vue'
@@ -63,6 +64,8 @@ const failNote = computed(() => {
     </header>
 
     <ExerciseSupport :exercise="exercise" :busy="busy" />
+
+    <ExerciseDatasets :key="exercise.id" :files="exercise.files" />
 
     <div v-if="exercise.expectedOutput" class="group">
       <span class="label">{{ t('Expected output') }}</span>
@@ -145,7 +148,7 @@ const failNote = computed(() => {
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .title {
   margin: 0;
@@ -283,13 +286,13 @@ const failNote = computed(() => {
   border-color: #3a4247;
 }
 .chip.on {
-  background: var(--purple-soft);
-  color: var(--purple-light);
-  border-color: var(--purple);
+  background: var(--mint-soft);
+  color: var(--mint-light);
+  border-color: var(--mint);
 }
 .tool-desc {
-  background: #1e1a33;
-  border: 2px solid #3a3260;
+  background: #112622;
+  border: 2px solid var(--mint-border);
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
@@ -303,7 +306,7 @@ const failNote = computed(() => {
 .tool-desc code {
   font-family: var(--mono);
   font-size: 13px;
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 .box {
   padding: 16px;

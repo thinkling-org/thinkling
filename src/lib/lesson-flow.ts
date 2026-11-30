@@ -7,7 +7,9 @@ const STAGE_ORDER: Record<ExerciseStage, number> = { learn: 0, practice: 1, chec
 
 /** Validate the generated teaching sequence before it replaces a cached lesson. */
 export function validateLessonFlow(kind: LessonKind, intro: LessonIntro, exercises: Exercise[]): void {
-  if (![intro?.outcome, intro?.relevance, intro?.focus].every((value) => typeof value === 'string' && value.trim())) {
+  const hasText = (value: unknown) => typeof value === 'string' && !!value.trim()
+  const hasOutcome = hasText(intro?.outcome) || (Array.isArray(intro?.outcomes) && intro.outcomes.some(hasText))
+  if (!hasOutcome || !hasText(intro?.relevance) || !hasText(intro?.focus)) {
     throw new Error(t('The model did not generate a complete lesson introduction.'))
   }
 

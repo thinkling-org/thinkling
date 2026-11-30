@@ -24,12 +24,14 @@ const enc = encodeURIComponent
 export const sandbox = {
   status: () => getJSON<SandboxStatus>('/api/sandbox/status'),
   open: (wsId: string, language: string, files: WorkspaceFile[], { reset = false, onProgress }: { reset?: boolean; onProgress?: Progress } = {}) =>
-    ndjson<{ env: string; files: WorkspaceEntry[] }>('/api/sandbox/open', { wsId, language, files, reset }, onProgress),
+    ndjson<{ env: string; scriptCommand?: string; files: WorkspaceEntry[] }>('/api/sandbox/open', { wsId, language, files, reset }, onProgress),
   files: (ws: string) => getJSON<WorkspaceEntry[]>(`/api/sandbox/${ws}/files`),
   read: (ws: string, path: string) => getJSON<FileContents>(`/api/sandbox/${ws}/file?path=${enc(path)}`),
   create: (ws: string, path: string) => post<{ mtime: number }>(`/api/sandbox/${ws}/file`, { path }),
   write: (ws: string, path: string, content: string) => post<{ mtime: number }>(`/api/sandbox/${ws}/file`, { path, content }, 'PUT'),
-  run: (ws: string, cmd: string, { parse = false } = {}) => post<TestRun>(`/api/sandbox/${ws}/run`, { cmd, parse }),
+  /** `artifacts`: also return figures, training logs, scores and tables (machine learning image). */
+  run: (ws: string, cmd: string, { parse = false, artifacts = false } = {}) =>
+    post<TestRun>(`/api/sandbox/${ws}/run`, { cmd, parse, ...(artifacts && { artifacts }) }),
   verify: ({ language, files, testCommand }: { language: string; files: WorkspaceFile[]; testCommand: string }, onProgress?: Progress) =>
     ndjson<TestRun>('/api/sandbox/verify', { language, files, testCommand }, onProgress),
 }

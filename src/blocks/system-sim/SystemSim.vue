@@ -325,7 +325,7 @@ function showHint() {
   min-width: 0;
   height: 28px;
   margin: 0;
-  accent-color: var(--purple);
+  accent-color: var(--mint);
 }
 .clock {
   font-family: var(--mono);
@@ -392,7 +392,7 @@ function showHint() {
   width: auto;
 }
 .node.active {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 .node.alert {
   border-color: var(--yellow);
@@ -486,7 +486,7 @@ function showHint() {
 }
 .series {
   fill: none;
-  stroke: var(--purple-link);
+  stroke: var(--mint-link);
   stroke-width: 2.5;
   stroke-linejoin: round;
 }
@@ -592,9 +592,9 @@ function showHint() {
   opacity: 0.85;
 }
 .option.on {
-  border-color: var(--purple);
-  background: var(--purple);
-  color: #fff;
+  border-color: var(--mint);
+  background: var(--mint);
+  color: var(--color-on-accent, #0b2e28);
 }
 .result {
   margin: 0;
@@ -608,7 +608,7 @@ function showHint() {
   color: var(--green-light);
 }
 .result.hint {
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
 }
 .hint-row {

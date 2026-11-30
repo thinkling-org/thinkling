@@ -140,7 +140,7 @@ const variables = computed(() => {
 .note {
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
   font-weight: 700;
 }

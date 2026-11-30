@@ -13,6 +13,7 @@ import { play } from '../lib/sfx.ts'
 import LessonFooter from '../components/LessonFooter.vue'
 import LessonIntro from '../components/LessonIntro.vue'
 import LessonPreparation from '../components/lesson/LessonPreparation.vue'
+import DockerPrompt from '../components/lesson/DockerPrompt.vue'
 import LessonSummary from '../components/lesson/LessonSummary.vue'
 import LessonTracePanel from '../components/lesson/LessonTracePanel.vue'
 import AskDrawer from '../components/AskDrawer.vue'
@@ -77,7 +78,7 @@ function saveConcept({ term, explanation }) {
 
 const showTrace = shallowRef(false)
 const {
-  activeVariant, comparisonVariant, comparisonStep, hasNextComparisonStep,
+  activeVariant, comparisonVariant, comparisonStep, hasNextComparisonStep, wideVisualization,
   selectVariant, nextComparisonStep, previousComparisonStep, traceProgress, requestTrace,
 } = useLessonExamples(exercise)
 
@@ -202,10 +203,26 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
+// Every time a lesson opens: if its code exercises need Docker and Docker is off, ask to start it first.
+const dockerPrompt = shallowRef<'none' | 'new' | 'generated'>('none')
+async function begin() {
+  await app.refreshStatus().catch(() => {})
+  if (app.lessonNeedsDocker(lessonId.value)) {
+    dockerPrompt.value = app.lessonReady(lessonId.value) ? 'generated' : 'new'
+    return
+  }
+  load(initialize)
+}
+function continueLesson() {
+  if (dockerPrompt.value === 'none') return
+  dockerPrompt.value = 'none'
+  load(initialize)
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   if (!meta.value || meta.value.status === 'locked') router.replace('/path')
-  else load(initialize)
+  else begin()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
@@ -216,7 +233,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
 </script>
 
 <template>
-  <div class="lesson" :class="{ wide, tracing: showTrace, comparing: !!comparisonVariant, 'ask-open': drawerOpen }">
+  <div class="lesson" :class="{ wide, tracing: showTrace, comparing: !!comparisonVariant, 'wide-visualization': phase === 'play' && wideVisualization && !showTrace, 'ask-open': drawerOpen }">
     <header class="lesson-header">
       <UiIconButton icon="x" size="lg" variant="outlined" :stroke="2.8" :label="t('Close lesson')" @click="close" />
       <div class="lesson-progress">
@@ -228,8 +245,16 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
       </div>
     </header>
 
+    <DockerPrompt
+      v-if="dockerPrompt !== 'none'"
+      :provider-name="providerName"
+      :generated="dockerPrompt === 'generated'"
+      @ready="continueLesson"
+      @skip="continueLesson"
+    />
+
     <LessonPreparation
-      v-if="phase === 'loading' || phase === 'error'"
+      v-else-if="phase === 'loading' || phase === 'error'"
       :loading="phase === 'loading'"
       :title="meta?.title || ''"
       :module-index="meta?.moduleIndex || 0"
@@ -364,6 +389,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
 <style scoped>
 .lesson {
   --ask-width: clamp(340px, 28vw, 440px);
+  --visualization-width: 1280px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -384,6 +410,9 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
 }
 .wide .lesson-header {
   max-width: none;
+}
+.wide-visualization .lesson-header {
+  max-width: calc(var(--visualization-width) + 2 * var(--space-6));
 }
 .lesson-progress {
   flex: 1;
@@ -446,6 +475,9 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
 .lesson.tracing .inner,
 .lesson.comparing .inner {
   max-width: 1100px;
+}
+.wide-visualization .inner {
+  max-width: var(--visualization-width);
 }
 .wide .inner {
   max-width: none;

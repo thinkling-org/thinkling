@@ -19,8 +19,8 @@ function planWith(kind: LessonKind, blocks?: string[]): Plan {
 const lesson = (kind: LessonKind, blocks?: string[]) =>
   lessonTask({ profile, plan: planWith(kind, blocks), moduleIndex: 0, lessonIndex: 0, runtime: 'browser' })
 const visualizationTypes = (task) => {
-  const schema = task.schema.properties.exercises.items.properties.visualization
-  return schema.anyOf ? schema.anyOf.slice(1).map((s) => s.properties.type.enum[0]) : []
+  const schema = task.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'learn')?.properties.visualization
+  return schema?.anyOf.slice(1).map((s) => s.properties.type.enum[0]) ?? []
 }
 const instructionsOf = (id: string) => BLOCK_SPECS.find((spec) => spec.id === id).instructions.split('\n')[0]
 
@@ -44,23 +44,28 @@ describe('block selection in prompts', () => {
     expect(task.prompt).not.toContain('"code-comparison"')
   })
 
-  it('keeps every block for lessons from plans made before blocks were chosen', () => {
+  it('uses a bounded, relevant default for lessons from plans made before blocks were chosen', () => {
     const task = lesson('design')
-    expect(visualizationTypes(task)).toEqual(BLOCK_IDS)
-    expect(task.prompt).toContain('including system-sim where interaction helps')
+    expect(visualizationTypes(task)).toEqual(['system-sim', 'diagnosis'])
+    expect(task.prompt).toContain(instructionsOf('system-sim'))
   })
 
   it('asks for no visualization when the planner chose none', () => {
     const task = lesson('design', [])
-    expect(task.schema.properties.exercises.items.properties.visualization).toEqual({ type: 'null' })
-    expect(task.prompt).toContain('- Set "visualization" to null on every card.')
-    expect(task.prompt).not.toContain('Use an appropriate visualization')
+    expect(visualizationTypes(task)).toEqual([])
+    expect(task.prompt).not.toContain('"visualization"')
   })
 
   it('ignores block ids that are not installed', () => {
     const task = lesson('design', ['math/graph', 'diagnosis'])
     expect(visualizationTypes(task)).toEqual(['diagnosis'])
-    expect(task.prompt).toContain('do not include code exercises. Use an appropriate visualization in the worked example.')
+    expect(task.prompt).not.toContain('"starterCode"')
+  })
+
+  it('honors the first two installed block selections', () => {
+    const task = lesson('mixed', ['step-trace', 'uninstalled/example', 'code-comparison', 'value-chart'])
+    expect(visualizationTypes(task)).toEqual(['step-trace', 'code-comparison'])
+    expect(task.prompt).not.toContain(instructionsOf('value-chart'))
   })
 
   it('shows the current block choices when revising a plan', () => {

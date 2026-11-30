@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
   min-height: 36px;
   padding: 0;
   background: var(--bg-deep);
-  color: var(--purple-light);
+  color: var(--mint-light);
 }
 .recording-meter {
   position: absolute;
@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
   flex: 1 0 1px;
   max-width: 3px;
   border-radius: 3px;
-  background: var(--purple-link);
+  background: var(--mint-link);
   transition: height 55ms linear;
 }
 .microphone.recording {

@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "Показать квадраты ошибок",
+  "Mean absolute error": "Средняя абсолютная ошибка",
+  "Points": "Точки",
+  "Reset line": "Сбросить прямую",
   "Fit a line to the data": "Подберите прямую под данные",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "График подбора. Горизонтальная ось: {0}. Вертикальная ось: {1}.",
   "Legend": "Легенда",

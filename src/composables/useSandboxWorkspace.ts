@@ -24,6 +24,7 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
   const error = shallowRef('')
   const saveError = shallowRef('')
   const environment = shallowRef(props.envLabel)
+  const scriptCommand = shallowRef('')
   const tree = shallowRef<WorkspaceEntry[]>([])
   const files = reactive<Record<string, OpenFile>>(Object.create(null))
   const tabs = shallowRef<string[]>([])
@@ -65,6 +66,7 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
         saveError.value = ''
       }
       environment.value = data.env
+      scriptCommand.value = data.scriptCommand ?? ''
       tree.value = data.files
       const first = tree.value.some((entry) => entry.path === props.mainFile)
         ? props.mainFile
@@ -141,6 +143,15 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
     await Promise.all(Object.keys(files).map((path) => save(path)))
   }
 
+  async function execute(command: string, options: Parameters<typeof sandbox.run>[2]) {
+    try {
+      await flush()
+      return await sandbox.run(props.wsId, command, options)
+    } finally {
+      void refresh()
+    }
+  }
+
   async function refresh() {
     const current = generation
     try {
@@ -194,7 +205,7 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
   })
 
   return {
-    phase, progress, error, saveError, environment, tree, tabs, active, files, activeFile,
-    isTest, open, openFile, closeTab, edit, save, flush, refresh, createFile, userFiles,
+    phase, progress, error, saveError, environment, scriptCommand, tree, tabs, active, files, activeFile,
+    isTest, open, openFile, closeTab, edit, save, flush, execute, refresh, createFile, userFiles,
   }
 }

@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "显示误差的正方形",
+  "Mean absolute error": "平均绝对误差",
+  "Points": "数据点",
+  "Reset line": "重置直线",
   "Fit a line to the data": "用直线拟合数据",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "拟合图。横轴：{0}。纵轴：{1}。",
   "Legend": "图例",

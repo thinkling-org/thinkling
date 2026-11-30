@@ -125,19 +125,17 @@ describe('interactive exercises in prompts and lesson flow', () => {
     modules: [{ id: 'm0', title: 'M', week: 1, description: '', lessons: [{ id: 'l0', title: 'L', kind, focus: '', status: 'current', blocks }] }],
   })
   const task = (blocks: string[]) => lessonTask({ profile, plan: plan('mixed', blocks), moduleIndex: 0, lessonIndex: 0, runtime: 'browser' })
-  const exerciseItem = (t) => t.schema.properties.exercises.items
+  const interactiveItem = (t) => t.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'interactive')
 
   it('offers "interactive" only when a chosen block can be an exercise', () => {
     const withOrdering = task(['step-ordering'])
-    expect(exerciseItem(withOrdering).properties.type.enum).toContain('interactive')
-    expect(exerciseItem(withOrdering).properties.interaction.anyOf.map((s) => s.type === 'null' ? null : s.properties.type.enum[0])).toEqual([null, 'step-ordering'])
+    expect(interactiveItem(withOrdering).properties.interaction.anyOf.map((s) => s.properties.type.enum[0])).toEqual(['step-ordering'])
     expect(withOrdering.prompt).toContain('- "interactive": the learner does the task inside a block')
     expect(withOrdering.prompt).toContain('  - "step-ordering": the learner puts the steps')
     expect(withOrdering.prompt).toContain('Include at least one productive task ("open", "code" or "interactive")')
 
     const withTrace = task(['step-trace'])
-    expect(exerciseItem(withTrace).properties.type.enum).not.toContain('interactive')
-    expect(exerciseItem(withTrace).properties.interaction).toBeUndefined()
+    expect(interactiveItem(withTrace)).toBeUndefined()
     expect(withTrace.prompt).not.toContain('"interactive"')
   })
 

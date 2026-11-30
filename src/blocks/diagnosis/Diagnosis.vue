@@ -205,7 +205,7 @@ function measure(index) {
   color: var(--green-light);
 }
 .tip {
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
 }
 @keyframes enter {

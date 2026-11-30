@@ -58,8 +58,8 @@ onMounted(() => {
     theme: {
       background: '#0B0D0F',
       foreground: '#D5DADE',
-      cursor: '#B4A3FF',
-      selectionBackground: '#3A3260',
+      cursor: '#6FE0CA',
+      selectionBackground: '#1E4A42',
       black: '#15181B',
       red: '#FF5A6E',
       green: '#3DDC84',

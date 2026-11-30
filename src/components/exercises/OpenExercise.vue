@@ -54,7 +54,7 @@ const POINT = {
     </div>
 
     <div v-if="result?.status === 'unknown' || result?.solutionRevealed" class="card feedback">
-      <span class="label" style="color: var(--purple-link)">{{ t('Reference answer') }}</span>
+      <span class="label" style="color: var(--mint-link)">{{ t('Reference answer') }}</span>
       <Markdown :src="exercise.referenceAnswer" class="ptxt" />
       <template v-if="exercise.keyPoints?.length">
         <span class="label">{{ t('Key points') }}</span>
@@ -88,7 +88,7 @@ const POINT = {
   gap: 22px;
 }
 .kind {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .q {
   font-size: clamp(24px, 3.2vw, 32px);

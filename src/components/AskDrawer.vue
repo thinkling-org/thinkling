@@ -217,9 +217,9 @@ const SUGGESTIONS = [t('Give me a simpler example'), t('Where is this useful in 
 }
 .msg.user {
   align-self: flex-end;
-  background: var(--purple-soft);
-  color: var(--purple-light);
-  border: 2px solid var(--purple);
+  background: var(--mint-soft);
+  color: var(--mint-light);
+  border: 2px solid var(--mint);
   font-weight: 700;
   white-space: pre-wrap;
 }
@@ -248,7 +248,7 @@ const SUGGESTIONS = [t('Give me a simpler example'), t('Where is this useful in 
   border-radius: 16px;
 }
 .ask:focus-within {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 .ask textarea {
   width: 100%;

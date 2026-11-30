@@ -164,9 +164,75 @@ describe('saved settings', () => {
     expect(store.runtimeFor('Python')).toBe('review')
     expect(store.runtimeFor('JavaScript')).toBe('browser')
   })
+
+  it('publishes Docker readiness while the provider status is still pending', async () => {
+    const providers = Promise.withResolvers<Response>()
+    const ready = { available: true, envs: { python: 'Python' } }
+    fetchResponse.mockReturnValueOnce(providers.promise).mockResolvedValueOnce(Response.json(ready))
+    const refresh = store.refreshStatus()
+
+    await expect(store.refreshDockerStatus()).resolves.toEqual(ready)
+    expect(store.runtimeFor('Python')).toBe('docker')
+    expect(fetchResponse.mock.calls.map(([url]) => url)).toEqual(['/api/status', '/api/sandbox/status'])
+
+    providers.resolve(Response.json({ providers: {} }))
+    await refresh
+  })
 })
 
 describe('learning plan', () => {
+  // Lesson tests set store.docker themselves; a status request would take their queued responses.
+  beforeEach(() => {
+    vi.spyOn(store, 'refreshStatus').mockResolvedValue(undefined)
+  })
+
+  it('checks Docker again before a lesson when it was unavailable, so a started Docker is picked up', async () => {
+    fetchResponse.mockResolvedValueOnce(resultResponse(planDescription)).mockResolvedValueOnce(resultResponse(lessonContent))
+    await store.generatePlan(profile)
+    store.docker = { available: false }
+    vi.mocked(store.refreshStatus).mockImplementationOnce(async () => {
+      store.docker = { available: false }
+    })
+    await store.ensureLesson(store.currentLesson!.id)
+    expect(store.refreshStatus).toHaveBeenCalledTimes(1)
+
+    store.docker = { available: true, envs: { javascript: 'Node' } }
+    vi.mocked(store.refreshStatus).mockClear()
+    fetchResponse.mockResolvedValueOnce(resultResponse(lessonContent))
+    await store.ensureLesson(store.allLessons[1].id)
+    expect(store.refreshStatus).not.toHaveBeenCalled()
+  })
+
+  it('asks before preparing a Docker fallback and upgrades an unfinished fallback after Docker starts', async () => {
+    const mlPlan = {
+      ...planDescription, language: 'python', domain: 'machine-learning',
+      modules: [{ ...planDescription.modules[0], lessons: [{ ...planDescription.modules[0].lessons[0], kind: 'test' }] }],
+    }
+    const lesson: LessonContent = {
+      ...lessonContent,
+      exercises: [{
+        id: 'code', type: 'code', stage: 'check', prompt: 'Train a model.',
+        files: [{ path: 'train.py', content: '# Train here' }],
+        testCommand: 'python tests/run.py',
+        testsStatus: 'verified',
+      }],
+    }
+    fetchResponse.mockResolvedValueOnce(resultResponse(mlPlan))
+    await store.generatePlan(profile)
+    const id = store.currentLesson!.id
+    store.docker = { available: false, envs: { 'python-ml': 'Python ML' } }
+    store.prefetchNext()
+    expect(fetchResponse).toHaveBeenCalledTimes(1)
+    expect(store.lessonNeedsDocker(id)).toBe(true)
+
+    fetchResponse.mockResolvedValueOnce(resultResponse(lesson))
+    await expect(store.ensureLesson(id)).resolves.toMatchObject({ exercises: [{ runtime: 'review' }] })
+    store.docker.available = true
+    fetchResponse.mockResolvedValueOnce(resultResponse(lesson))
+    await expect(store.ensureLesson(id)).resolves.toMatchObject({ exercises: [{ runtime: 'docker', environment: 'python-ml' }] })
+    expect(fetchResponse.mock.calls.slice(1).map(([, options]) => JSON.parse(String(options.body)).runtime)).toEqual(['review', 'docker'])
+  })
+
   it('unlocks the next lesson and awards completion XP once per lesson', async () => {
     fetchResponse.mockResolvedValueOnce(resultResponse(planDescription))
     await store.generatePlan(profile)

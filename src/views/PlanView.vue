@@ -91,7 +91,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
         </template>
 
         <template v-else-if="app.plan">
-          <span class="label" style="color: var(--purple-link)">{{ t('Your level') }}</span>
+          <span class="label" style="color: var(--mint-link)">{{ t('Your level') }}</span>
           <h1>{{ app.plan.level }}</h1>
           <p class="sum">{{ app.plan.levelSummary }}</p>
           <div class="card meta">
@@ -128,7 +128,7 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
       <section class="right">
         <div class="card hero">
           <div class="hero-t">
-            <span class="label" style="color: var(--purple-link)">{{ t('Your plan') }}</span>
+            <span class="label" style="color: var(--mint-link)">{{ t('Your plan') }}</span>
             <span class="title">{{ view.title || (running ? t('Generating…') : '—') }}</span>
             <span v-if="view.summary" class="hero-sum">{{ view.summary }}</span>
           </div>
@@ -261,7 +261,7 @@ h1 {
   border-radius: 16px;
 }
 .step.active {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 .ok {
   flex: none;
@@ -302,7 +302,7 @@ h1 {
   overflow: hidden;
 }
 .step.active .ss {
-  color: var(--purple-link);
+  color: var(--mint-link);
   font-weight: 700;
 }
 .meta {
@@ -359,7 +359,7 @@ h1 {
   align-items: center;
 }
 .refine-box:focus-within {
-  border-color: var(--purple);
+  border-color: var(--mint);
 }
 .refine-box input {
   flex: 1;
@@ -381,7 +381,8 @@ h1 {
   cursor: pointer;
 }
 .refine-box button:not(:disabled):hover {
-  background: var(--purple);
+  background: var(--mint);
+  color: var(--color-on-accent);
 }
 .refine-box button:disabled {
   opacity: 0.5;
@@ -506,8 +507,8 @@ h1 {
   color: var(--green-ink);
 }
 .lesson.current .li-ic {
-  background: var(--purple);
-  color: #fff;
+  background: var(--mint);
+  color: var(--color-on-accent);
 }
 .lt {
   font-weight: 800;

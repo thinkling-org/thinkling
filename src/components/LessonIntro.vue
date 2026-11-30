@@ -81,7 +81,7 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
         >{{ t(item.label) }}</button>
       </div>
       <div :key="level" class="plan" aria-live="polite">
-        <svg class="mascot" aria-hidden="true" width="36" height="36" viewBox="0 0 64 64"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#7C5CFF" /><polygon points="32,4 56,18 32,30 8,18" fill="#A08BFF" /><ellipse cx="23" cy="36" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="41" cy="36" rx="6.5" ry="7.5" fill="#fff" /><circle cx="21" cy="37" r="3.4" fill="#15181B" /><circle cx="39" cy="37" r="3.4" fill="#15181B" /></svg>
+        <svg class="mascot" aria-hidden="true" width="36" height="36" viewBox="0 0 64 64"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#19C2A4" /><polygon points="32,4 56,18 32,30 8,18" fill="#6FE0CA" /><ellipse cx="23" cy="36" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="41" cy="36" rx="6.5" ry="7.5" fill="#fff" /><circle cx="21" cy="37" r="3.4" fill="#15181B" /><circle cx="39" cy="37" r="3.4" fill="#15181B" /></svg>
         <span class="bubble">{{ t(current.plan) }}</span>
       </div>
     </div>
@@ -153,12 +153,12 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   min-width: 64px;
   padding: 24px 22px;
   border-radius: 22px;
-  background: var(--purple);
-  color: #fff;
+  background: var(--mint);
+  color: var(--color-on-accent);
   animation: glow 2.4s ease-in-out infinite;
 }
 .kind-operation .chip-label {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .kind-value .chip {
   background: #3b82f6;
@@ -181,7 +181,7 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   height: 6px;
   margin: 0 6px 26px;
   border-radius: 999px;
-  background: repeating-linear-gradient(90deg, var(--purple) 0 12px, transparent 12px 24px);
+  background: repeating-linear-gradient(90deg, var(--mint) 0 12px, transparent 12px 24px);
   animation: flow 0.8s linear infinite;
 }
 .symbol {
@@ -199,7 +199,7 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   gap: 12px;
 }
 .kicker {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .title {
   margin: 0;
@@ -276,11 +276,11 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   flex: none;
 }
 .goal {
-  border: 2px solid #3a3260;
-  background: #1e1a33;
+  border: 2px solid var(--mint-border);
+  background: var(--mint-soft);
 }
 .goal > svg {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .focus {
   margin-top: -14px;
@@ -320,9 +320,9 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   cursor: pointer;
 }
 .option.on {
-  border-color: var(--purple);
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  border-color: var(--mint);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .plan {
   display: flex;
@@ -332,7 +332,7 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
 }
 .mascot {
   flex: none;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--purple) 60%, transparent));
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--mint) 60%, transparent));
   animation: float 2.6s ease-in-out infinite;
 }
 .bubble {
@@ -360,8 +360,8 @@ const current = computed(() => props.levels[level.value] || props.levels[0])
   to { background-position: 24px 0; }
 }
 @keyframes glow {
-  0%, 100% { box-shadow: 0 0 0 transparent, 0 6px 0 var(--purple-dark); }
-  50% { box-shadow: 0 0 28px color-mix(in srgb, var(--purple) 65%, transparent), 0 6px 0 var(--purple-dark); }
+  0%, 100% { box-shadow: 0 0 0 transparent, 0 6px 0 var(--mint-dark); }
+  50% { box-shadow: 0 0 28px color-mix(in srgb, var(--mint) 65%, transparent), 0 6px 0 var(--mint-dark); }
 }
 @keyframes float {
   0%, 100% { transform: translateY(0) rotate(-4deg); }

@@ -8,6 +8,7 @@ import { useSetupJobs } from '../composables/useSetupJobs.ts'
 import { AI_PROVIDERS, getAiProvider } from '../lib/ai-providers.ts'
 import { DOCKER_SETUP_JOBS, SETUP_STEPS } from '../lib/setup-options.ts'
 import CopyCommand from '../components/setup/CopyCommand.vue'
+import DictationSetup from '../components/setup/DictationSetup.vue'
 import ProviderConnectionTest from '../components/ProviderConnectionTest.vue'
 import Logo from '../components/Logo.vue'
 import Icon from '../components/Icon.vue'
@@ -229,34 +230,11 @@ const summary = computed(() => {
         <!-- Dictation -->
         <section v-else-if="current === 'dictation'" class="card box">
           <h1>{{ t('Dictation') }}</h1>
-          <p class="lead">
-            {{ t('Prefer speaking to typing? Use dictation to answer open questions aloud (the microphone next to the field or') }} <kbd>Alt+Shift+M</kbd>{{ t('). Speech is recognized locally by') }} <strong>Faster Whisper</strong>.
-          </p>
-          <ul class="list small">
-            <li>{{ t('Download size: about {0} MB (the small model and Python libraries).', [status.dictation.downloadMB]) }}</li>
-            <li>
-              {{ t('Requires Python 3.10–3.13:') }}
-              <span v-if="status.dictation.python && status.dictation.pythonTested" class="ok-text">{{ t('found') }} {{ status.dictation.python }}</span>
-              <span v-else-if="status.dictation.python" class="warn-text">{{ t('found') }} {{ status.dictation.python }}{{ t(': newer than tested. Installation may fail. Install Python 3.12 or 3.13 if needed.') }}</span>
-              <span v-else class="bad-text">{{ t('not found. Get it from') }} <a class="link" href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a></span>
-            </li>
-          </ul>
-          <div class="statusline">
-            <UiTag :tone="status.dictation.installed ? 'green' : 'yellow'">{{ status.dictation.installed ? t('Dictation ready') : t('Not installed') }}</UiTag>
-          </div>
-          <div class="row">
-            <UiButton
-              v-if="!status.dictation.installed"
-              variant="primary"
-              :disabled="!status.dictation.python || running('dictation')"
-              @click="startJob('dictation')"
-            >
-              <UiSpinner v-if="running('dictation')" size="sm" />
-              {{ running('dictation') ? t('Installing…') : job('dictation')?.status === 'error' ? t('Try again') : t('Install dictation') }}
-            </UiButton>
-            <UiButton v-if="!status.dictation.installed && !running('dictation')" @click="next">{{ t('Not now') }}</UiButton>
-          </div>
-          <JobLog :job="job('dictation')" />
+          <DictationSetup :status="status.dictation" :job="job('dictation')" :install="() => startJob('dictation')">
+            <template #actions="{ installing }">
+              <UiButton v-if="!status.dictation.installed && !installing" @click="next">{{ t('Not now') }}</UiButton>
+            </template>
+          </DictationSetup>
         </section>
 
         <!-- ------------------------------------------------------- complete -->
@@ -329,8 +307,8 @@ const summary = computed(() => {
   height: 64px;
   margin-bottom: 4px;
   border-radius: 20px;
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .welcome-title {
   font-size: 32px;
@@ -393,9 +371,9 @@ const summary = computed(() => {
   background: var(--surface);
 }
 .dot.on .n {
-  border-color: var(--purple);
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  border-color: var(--mint);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .box {
   padding: 28px;
@@ -424,15 +402,6 @@ h1 {
   font-weight: 600;
   color: var(--text-2);
 }
-.list {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
 .providers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -450,8 +419,8 @@ h1 {
   color: inherit;
 }
 .prov.on {
-  border-color: var(--purple);
-  background: var(--purple-soft);
+  border-color: var(--mint);
+  background: var(--mint-soft);
 }
 .ph {
   display: flex;
@@ -524,7 +493,7 @@ h1 {
   font-weight: 700;
 }
 .link {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .tr {
   display: flex;
@@ -535,9 +504,6 @@ h1 {
 }
 .ok-text {
   color: var(--green-light);
-}
-.warn-text {
-  color: var(--yellow-light);
 }
 .tr.bad,
 .bad-text {

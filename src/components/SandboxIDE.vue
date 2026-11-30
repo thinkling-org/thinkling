@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { t } from '../lib/i18n.ts'
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
-import { sandbox } from '../lib/sandbox.ts'
 import { fileBadge, fileLanguage } from '../lib/sandbox-file-types.ts'
 import { useSandboxWorkspace } from '../composables/useSandboxWorkspace.ts'
 import { allTestsPassed } from '../lib/runner.ts'
@@ -12,6 +11,10 @@ import Markdown from './Markdown.vue'
 import Icon from './Icon.vue'
 import TestDiagnosis from './exercises/TestDiagnosis.vue'
 import SandboxFileExplorer from './sandbox/SandboxFileExplorer.vue'
+import MlCharts from './sandbox/MlCharts.vue'
+import MlData from './sandbox/MlData.vue'
+import MlTraining from './sandbox/MlTraining.vue'
+import { trainingFromOutput } from '../lib/csv.ts'
 import type { PropType } from 'vue'
 import type { CodeIssue, TestRun, WorkspaceFile } from '../domain.ts'
 import { UiButton, UiSpinner, UiTabs } from './ui/index.ts'
@@ -33,12 +36,13 @@ const props = defineProps({
 const emit = defineEmits(['update:issues', 'run'])
 
 const {
-  phase, progress, error, saveError, environment, tree, tabs, active, files, activeFile,
-  isTest, open, openFile, closeTab, edit, save, flush, refresh, createFile, userFiles,
+  phase, progress, error, saveError, environment, scriptCommand, tree, tabs, active, files, activeFile,
+  isTest, open, openFile, closeTab, edit, save, flush, execute, refresh, createFile, userFiles,
 } = useSandboxWorkspace(props)
 
 const panel = shallowRef('terminal')
-const running = shallowRef(false)
+const running = shallowRef<'tests' | 'script' | null>(null)
+let pendingRun: Promise<TestRun> | null = null
 const run = shallowRef<TestRun | null>(null)
 const cursor = shallowRef({ line: 1, col: 1 })
 const terminal = useTemplateRef('terminal')
@@ -49,14 +53,50 @@ const diagnosisCode = computed(() => {
 })
 const passed = computed(() => run.value?.results?.filter((r) => r.ok).length || 0)
 const total = computed(() => run.value?.results?.length || 0)
+const hasScript = computed(() => !!scriptCommand.value)
+const script = shallowRef<TestRun | null>(null)
+const scriptRunning = computed(() => running.value === 'script')
+const testRunning = computed(() => running.value === 'tests')
+const training = computed(() => {
+  const logged = script.value?.artifacts?.training || []
+  return logged.length ? logged : trainingFromOutput(script.value?.output)
+})
+
 const panelTabs = computed(() => {
-  const results = props.testPaths.length ? t('Tests') : t('Output')
+  const results = props.testPaths.length || hasScript.value ? t('Tests') : t('Output')
   return [
     { value: 'terminal', label: 'Terminal' },
     { value: 'tests', label: total.value ? `${results} ${passed.value}/${total.value}` : results },
+    ...(hasScript.value ? [
+      { value: 'output', label: t('Output') },
+      { value: 'charts', label: t('Charts') },
+      { value: 'training', label: t('Training') },
+      { value: 'data', label: t('Data') },
+    ] : []),
     ...(props.review !== undefined && props.testPaths.length ? [{ value: 'review', label: `Review ${props.providerName}` }] : []),
   ]
 })
+
+async function runScript() {
+  if (!hasScript.value || !props.mainFile || running.value || phase.value !== 'ready') return
+  if (!['charts', 'training', 'data', 'output'].includes(panel.value)) panel.value = 'output'
+  const quotedPath = "'" + props.mainFile.replaceAll("'", "'\"'\"'") + "'"
+  script.value = await startRun('script', `${scriptCommand.value} ${quotedPath}`)
+  if (panel.value !== 'output' || script.value.exitCode !== 0) return
+  if (script.value.artifacts?.figures.length) panel.value = 'charts'
+  else if (training.value.length) panel.value = 'training'
+}
+
+function startRun(kind: 'tests' | 'script', command: string) {
+  running.value = kind
+  pendingRun = execute(command, kind === 'script' ? { artifacts: true } : { parse: true })
+    .catch((error: Error) => ({ results: [], compileError: error.message, output: '', exitCode: -1 }))
+    .finally(() => {
+      running.value = null
+      pendingRun = null
+    })
+  return pendingRun
+}
 const activeIssues = computed(() =>
   props.issues
     .map((i, idx) => ({ ...i, idx }))
@@ -64,20 +104,14 @@ const activeIssues = computed(() =>
 )
 
 async function runTests() {
+  // Assessment can request tests while the learner's script is still running.
+  if (scriptRunning.value) await pendingRun
+  if (testRunning.value) return pendingRun
   if (!props.testCommand) return null
-  if (running.value || phase.value !== 'ready') return run.value
-  running.value = true
+  if (phase.value !== 'ready') return run.value
   panel.value = 'tests'
-  try {
-    await flush()
-    run.value = await sandbox.run(props.wsId, props.testCommand, { parse: true })
-  } catch (err) {
-    run.value = { results: [], compileError: err.message, output: '' }
-  } finally {
-    running.value = false
-  }
+  run.value = await startRun('tests', props.testCommand)
   emit('run', run.value)
-  refresh()
   return run.value
 }
 
@@ -93,8 +127,9 @@ function runInTerminal() {
 }
 
 async function reset() {
-  if (!confirm(t('Restore the starter files? This discards your changes to this exercise.'))) return
+  if (running.value || !confirm(t('Restore the starter files? This discards your changes to this exercise.'))) return
   run.value = null
+  script.value = null
   await open(true)
 }
 
@@ -103,7 +138,7 @@ function removeIssue(idx) {
 }
 
 // Store the resizable terminal panel height locally.
-const panelH = shallowRef(Number(safeGet('dl-panel-h')) || 260)
+const panelH = shallowRef(Number(safeGet('dl-panel-h')) || (props.language === 'python-ml' ? 375 : 260))
 function safeGet(k) {
   try {
     return localStorage.getItem(k)
@@ -203,18 +238,21 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
       <UiTabs v-model="panel" class="ptabs" :tabs="panelTabs" :label="t('Results')">
         <template #end>
         <span class="grow" />
-        <button class="pbtn" :title="t('Restore starter files')" @click="reset"><Icon name="refresh" :size="14" :stroke="2.4" />{{ t('Starter files') }}</button>
-        <button class="pbtn" :disabled="!testCommand" :title="t('Enter the test command in the terminal')" @click="runInTerminal">{{ t('$ in terminal') }}</button>
-        <button class="pbtn run" :disabled="running || !testCommand || phase !== 'ready'" @click="runTestsClick">
-          <UiSpinner v-if="running" size="sm" />▶ {{ runLabel || t('Run tests') }}
-        </button>
+        <UiButton class="pbtn" size="sm" :disabled="!!running" :title="t('Restore starter files')" @click="reset"><Icon name="refresh" :size="14" :stroke="2.4" />{{ t('Starter files') }}</UiButton>
+        <UiButton class="pbtn" size="sm" :disabled="!!running || !testCommand" :title="t('Enter the test command in the terminal')" @click="runInTerminal">{{ t('$ in terminal') }}</UiButton>
+        <UiButton v-if="hasScript && mainFile" class="pbtn run run-script" size="sm" variant="ghost-green" :loading="scriptRunning" :disabled="!!running || phase !== 'ready'" @click="runScript">
+          ▶ {{ t('Run {0}', [mainFile]) }}
+        </UiButton>
+        <UiButton class="pbtn run" size="sm" variant="ghost-green" :loading="testRunning" :disabled="!!running || !testCommand || phase !== 'ready'" @click="runTestsClick">
+          ▶ {{ runLabel || t('Run tests') }}
+        </UiButton>
         </template>
       </UiTabs>
       <div class="pbody">
         <Terminal v-if="phase === 'ready'" v-show="panel === 'terminal'" ref="terminal" :ws-id="wsId" :active="panel === 'terminal'" class="termbox" />
         <div v-if="panel === 'tests'" class="list">
           <code class="cmd">$ {{ testCommand }}</code>
-          <span v-if="running" class="muted">{{ t('Running in the container…') }}</span>
+          <span v-if="testRunning" class="muted">{{ t('Running in the container…') }}</span>
           <span v-else-if="!run" class="muted">{{ t('Click “Run tests” or run them in the terminal.') }}</span>
           <template v-else>
             <TestDiagnosis :run="run" :code="diagnosisCode" />
@@ -223,6 +261,20 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
             <details v-else class="rawd"><summary>{{ t('Full output') }}</summary><pre class="raw">{{ run.output }}</pre></details>
           </template>
         </div>
+        <template v-if="hasScript">
+          <div v-if="panel === 'output'" class="list">
+            <code class="cmd">$ {{ scriptCommand }} {{ mainFile }}</code>
+            <span v-if="scriptRunning" class="muted">{{ t('Running in the container…') }}</span>
+            <span v-else-if="!script" class="muted">{{ t('Click “Run {0}” to execute the script.', [mainFile]) }}</span>
+            <template v-else>
+              <pre class="raw">{{ script.compileError || script.output || t('(no output)') }}</pre>
+              <span :class="script.exitCode === 0 ? 'good' : 'bad'">{{ script.timedOut ? t('Stopped: the script ran too long.') : t('exit code {0}', [script.exitCode]) }}</span>
+            </template>
+          </div>
+          <div v-else-if="panel === 'charts'" class="list"><MlCharts :artifacts="script?.artifacts ?? null" :running="scriptRunning" /></div>
+          <div v-else-if="panel === 'training'" class="list"><MlTraining :rows="training" :running="scriptRunning" :ran="!!script" /></div>
+          <div v-else-if="panel === 'data'" class="list"><MlData :ws-id="wsId" :entries="tree" :tables="script?.artifacts?.tables ?? []" /></div>
+        </template>
         <div v-if="panel === 'review'" class="list">
           <span v-if="busy" class="muted">{{ t('{0} is reviewing…', [providerName]) }}</span>
           <Markdown v-else-if="review?.summary" :src="review.summary" class="review" />
@@ -323,7 +375,7 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
   z-index: 5;
 }
 .drag:hover {
-  background: linear-gradient(transparent 3px, var(--purple) 3px, var(--purple) 5px, transparent 5px);
+  background: linear-gradient(transparent 3px, var(--mint) 3px, var(--mint) 5px, transparent 5px);
 }
 .ptabs {
   padding: 0 10px;
@@ -333,28 +385,21 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
   flex: 1;
 }
 .pbtn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-radius: 9px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 800;
+  border-bottom-width: var(--border-width);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
   color: var(--text-3);
-  cursor: pointer;
   font-family: var(--mono);
 }
 .pbtn.run {
-  color: var(--green-light);
+  color: var(--color-success-ink);
   font-family: var(--font);
-  font-weight: 900;
-  letter-spacing: 0.04em;
+  font-weight: var(--weight-black);
+  letter-spacing: var(--tracking-button);
   text-transform: uppercase;
-}
-.pbtn:disabled {
-  opacity: 0.5;
 }
 .pbody {
   flex: 1;

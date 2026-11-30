@@ -70,7 +70,7 @@ function state(i) {
   gap: 22px;
 }
 .kind {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .kind.warm {
   color: var(--yellow);
@@ -160,13 +160,13 @@ function state(i) {
   letter-spacing: 0;
 }
 .opt.selected {
-  background: var(--purple-soft);
-  border-color: var(--purple);
-  color: var(--purple-light);
+  background: var(--mint-soft);
+  border-color: var(--mint);
+  color: var(--mint-light);
 }
 .opt.selected .n {
-  border-color: var(--purple);
-  color: var(--purple-light);
+  border-color: var(--mint);
+  color: var(--mint-light);
 }
 .opt.right {
   background: var(--green-soft);

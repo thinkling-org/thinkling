@@ -283,16 +283,15 @@ describe('plugins in prompts', () => {
 
     const lesson = lessonTask({ profile, plan: plan(['examples/number-line']), moduleIndex: 0, lessonIndex: 0 })
     expect(lesson.prompt).toContain('  - "examples/number-line": a value on a scale')
-    const visualization = lesson.schema.properties.exercises.items.properties.visualization
+    const visualization = lesson.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'learn').properties.visualization
     expect(visualization.anyOf.map((s) => s.type === 'null' ? null : s.properties.type.enum[0])).toEqual([null, 'examples/number-line'])
   })
 
   it('offers an installed plugin as an interactive exercise in lessons that use it', async () => {
     await installExample()
     const lesson = lessonTask({ profile, plan: plan(['examples/number-line']), moduleIndex: 0, lessonIndex: 0 })
-    const exercise = lesson.schema.properties.exercises.items.properties
-    expect(exercise.type.enum).toContain('interactive')
-    expect(exercise.interaction.anyOf[1].properties.target).toEqual({ type: 'number' })
+    const exercise = lesson.schema.properties.exercises.items.anyOf.find((item) => item.properties.type.enum[0] === 'interactive').properties
+    expect(exercise.interaction.anyOf[0].properties.target).toEqual({ type: 'number' })
     expect(lesson.prompt).toContain('  - "examples/number-line": the learner marks a value on a number line')
   })
 
@@ -300,5 +299,12 @@ describe('plugins in prompts', () => {
     await installExample()
     const lesson = lessonTask({ profile, plan: plan(), moduleIndex: 0, lessonIndex: 0 })
     expect(lesson.prompt).not.toContain('examples/number-line')
+  })
+
+  it('keeps the exact lesson request stable after installing an unrelated block', async () => {
+    const params = { profile, plan: plan(['step-trace']), moduleIndex: 0, lessonIndex: 0 }
+    const before = lessonTask(params)
+    await installExample()
+    expect(lessonTask(params)).toEqual(before)
   })
 })

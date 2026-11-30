@@ -43,7 +43,7 @@ const shownHints = computed(() => hints.value.slice(0, usage.value?.hints || 0))
 .support { display: grid; gap: 12px; margin-block: 16px; }
 .support-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .support-actions .btn { text-transform: none; letter-spacing: normal; white-space: normal; text-align: left; }
-.hints, .syntax { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--purple-ring); border-radius: 12px; background: var(--purple-soft); line-height: 1.5; }
+.hints, .syntax { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--mint-ring); border-radius: 12px; background: var(--mint-soft); line-height: 1.5; }
 .syntax section { display: grid; gap: 8px; min-width: 0; }
 .support-note { color: var(--muted); font-size: 13px; line-height: 1.5; }
 </style>

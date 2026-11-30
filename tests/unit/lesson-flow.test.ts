@@ -23,6 +23,12 @@ describe('guided lesson sequence', () => {
     expect(() => validateLessonFlow('code', intro, sequence())).not.toThrow()
   })
 
+  it('accepts the shorter introduction with only the outcome list', () => {
+    expect(() => validateLessonFlow('code', {
+      outcomes: ['Use a function.'], relevance: intro.relevance, focus: intro.focus,
+    }, sequence())).not.toThrow()
+  })
+
   it('rejects the old jump from one recognition quiz straight into coding', () => {
     const exercises = sequence()
     expect(() => validateLessonFlow('code', intro, [exercises[0], exercises[1], exercises[5]])).toThrow()

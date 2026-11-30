@@ -4,20 +4,20 @@ import { POPULAR_SANDBOX_LANGUAGES } from '../lib/setup-options.ts'
 import { useApp } from '../stores/app.ts'
 import type { SetupJob, SetupStatus } from '../domain.ts'
 
-export function useSetupJobs() {
+export function useSetupJobs(trackedKind?: string) {
   const app = useApp()
   const status = shallowRef<SetupStatus | null>(null)
   const jobs = shallowRef<Record<string, SetupJob>>({})
   const loading = shallowRef(false)
   const startError = shallowRef('')
   const languages = shallowRef<string[]>([])
-  const anyRunning = computed(() => Object.values(jobs.value).some((job) => job?.status === 'running'))
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let jobsVersion = 0
   let disposed = false
 
   const job = (kind: string) => jobs.value[kind] || null
   const running = (kind: string) => job(kind)?.status === 'running'
+  const anyRunning = computed(() => trackedKind ? running(trackedKind) : Object.values(jobs.value).some((job) => job?.status === 'running'))
 
   async function loadStatus() {
     const version = jobsVersion
@@ -39,6 +39,7 @@ export function useSetupJobs() {
   }
 
   async function recheck() {
+    startError.value = ''
     await fetch('/api/setup/refresh', { method: 'POST' }).catch(() => {})
     if (disposed) return
     await loadStatus()

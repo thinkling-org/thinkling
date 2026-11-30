@@ -10,6 +10,7 @@ export const block: BlockDefinition = {
   ...spec,
   mount: vueBlock(LinearRegression),
   locales: catalogs,
+  lessonLayout: 'wide',
 
   normalize(visualization) {
     const { instruction, xLabel, yLabel, points } = visualization

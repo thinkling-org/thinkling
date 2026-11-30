@@ -59,6 +59,7 @@ routes.get('/api/status', async (req, res) => {
 // --------------------------------------------------------------- AI tasks (NDJSON stream)
 
 const TASKS = {
+  understand: { build: P.understandTask, system: P.SYSTEM_JSON },
   plan: { build: P.planTask, system: P.SYSTEM_JSON },
   refinePlan: { build: P.refinePlanTask, system: P.SYSTEM_JSON },
   lesson: { build: P.lessonTask, system: P.SYSTEM_JSON },
@@ -71,11 +72,17 @@ const TASKS = {
   ping: { build: P.pingTask, system: P.SYSTEM_JSON },
 }
 
+interface BuiltTask {
+  prompt: string
+  schema?: object
+  decode?: (data: unknown) => unknown
+}
+
 routes.post('/api/ai/:task', async (req, res) => {
   const task = TASKS[req.params.task]
   if (!task) return res.status(404).json({ error: t('Unknown task') })
 
-  let built
+  let built: BuiltTask
   try {
     built = task.build(req.body || {})
   } catch (err) {
@@ -102,13 +109,15 @@ routes.post('/api/ai/:task', async (req, res) => {
 
   const s = readState().settings
   const provider = req.body?.provider || s.provider
+  const system = P.withResponseLanguage(task.system, localeForRequest(req))
+  const effort = req.body?.effort ?? (s.effort || (req.params.task === 'trace' ? 'low' : undefined))
   try {
-    const { data } = await runAI({
+    const { data, text, usage: tokens } = await runAI({
       provider,
       model: req.body?.model ?? s.model,
-      effort: req.body?.effort ?? s.effort,
+      effort,
       binPath: provider === 'codex' ? s.codexBin : s.claudeBin,
-      system: P.withResponseLanguage(task.system, localeForRequest(req)),
+      system,
       prompt: built.prompt,
       schema: built.schema,
       signal: ctrl.signal,
@@ -121,7 +130,20 @@ routes.post('/api/ai/:task', async (req, res) => {
         }
       },
     })
-    send({ type: 'done', data, elapsed: Date.now() - started })
+    const elapsed = Date.now() - started
+    const bytes = (value: string) => Buffer.byteLength(value, 'utf8')
+    const usage = {
+      promptBytes: bytes(built.prompt),
+      systemBytes: bytes(system),
+      schemaBytes: built.schema ? bytes(JSON.stringify(built.schema)) : 0,
+      outputBytes: bytes(built.schema ? JSON.stringify(data) : text),
+      tokens,
+    }
+    const result = built.decode ? built.decode(data) : data
+    if (process.env.THINKLING_AI_USAGE === '1') {
+      console.info('[ai:usage]', JSON.stringify({ task: req.params.task, provider, effort, elapsed, ...usage }))
+    }
+    send({ type: 'done', data: result, elapsed, usage })
   } catch (err) {
     console.error(`[ai:${req.params.task}]`, err.message)
     send({ type: 'error', message: err.message })
@@ -156,17 +178,21 @@ async function ndjson(res, fn) {
   }
 }
 
-routes.get('/api/sandbox/status', wrap(async () => ({ ...(await SB.dockerStatus()), envs: Object.fromEntries(Object.entries(SB.ENVS).map(([k, v]) => [k, v.label])) })))
+routes.get('/api/sandbox/status', wrap(async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  return { ...(await SB.dockerStatus()), envs: Object.fromEntries(Object.entries(SB.ENVS).map(([k, v]) => [k, v.label])) }
+}))
 
 routes.post('/api/sandbox/open', (req, res) =>
   ndjson(res, async (progress) => {
     const { wsId, language, files, reset } = req.body || {}
     SB.safeId(wsId)
-    if (!SB.envFor(language)) throw new Error(t('No environment for language: {0}', [language]))
+    const env = SB.envFor(language)
+    if (!env) throw new Error(t('No environment for language: {0}', [language]))
     const seeded = SB.seedWorkspace(wsId, files, { lang: language, reset: !!reset })
     if (reset) await SB.stopWorkspace(wsId)
     await SB.ensureContainer(wsId, language, progress)
-    return { seeded, env: SB.envFor(language).label, files: SB.listFiles(wsId) }
+    return { seeded, env: env.label, scriptCommand: env.scriptCommand, files: SB.listFiles(wsId) }
   }),
 )
 
@@ -181,8 +207,10 @@ routes.post(
   wrap(async (req) => {
     const meta = SB.readMeta(req.params.ws)
     if (!meta) throw new Error(t('Workspace does not exist'))
-    const r = await SB.execIn(req.params.ws, meta.lang, String(req.body?.cmd || ''), { timeoutSec: 90 })
-    return req.body?.parse ? { ...SB.parseTestOutput(r.output, r.exitCode), output: r.output, timedOut: r.timedOut } : r
+    const run = await SB.execIn(req.params.ws, meta.lang, String(req.body?.cmd || ''), {
+      timeoutSec: 90, artifacts: req.body?.artifacts === true,
+    })
+    return req.body?.parse ? { ...run, ...SB.parseTestOutput(run.output, run.exitCode) } : run
   }),
 )
 

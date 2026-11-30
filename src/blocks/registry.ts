@@ -9,6 +9,9 @@ import { block as logicCircuit } from './logic-circuit/index.ts'
 import { block as stepOrdering } from './step-ordering/index.ts'
 import { block as diagnosis } from './diagnosis/index.ts'
 import { block as systemSim } from './system-sim/index.ts'
+import { block as decisionBoundary } from './decision-boundary/index.ts'
+import { block as gradientDescent } from './gradient-descent/index.ts'
+import { block as confusionMatrix } from './confusion-matrix/index.ts'
 import { UNVERSIONED } from './catalog.ts'
 import { installedBlocks } from './installed.ts'
 import { createBlockContext } from './context.ts'
@@ -19,6 +22,7 @@ export { readComparisonSteps } from './code-comparison/index.ts'
 const BLOCKS = new Map<string, BlockDefinition>([
   codeComparison, linearRegression, codeDefinitions, stepTrace, stateInspector,
   valueChart, logicCircuit, stepOrdering, diagnosis, systemSim,
+  decisionBoundary, gradientDescent, confusionMatrix,
 ].map((block) => [block.id, block]))
 
 export function blockDefinition(id: string): BlockDefinition | undefined {

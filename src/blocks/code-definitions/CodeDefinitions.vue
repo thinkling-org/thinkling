@@ -74,15 +74,15 @@ watch(() => props.config, () => { selected.value = 0 })
   cursor: pointer;
 }
 .chip.on {
-  border-color: var(--purple);
-  background: var(--purple-soft);
-  color: var(--purple-light);
+  border-color: var(--mint);
+  background: var(--mint-soft);
+  color: var(--mint-light);
 }
 .definition {
   display: grid;
   gap: 8px;
   padding: 14px 16px;
-  border: 2px solid var(--purple);
+  border: 2px solid var(--mint);
   border-bottom-width: 5px;
   border-radius: 16px;
   background: var(--surface-2);

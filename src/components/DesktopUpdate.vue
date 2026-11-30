@@ -74,7 +74,7 @@ const action = computed<UpdateAction>(() => {
 .heading { font-size: 20px; }
 .desktop-update p { margin: 0; line-height: 1.5; font-weight: 600; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
-.download-progress { width: 100%; max-width: 320px; height: 6px; accent-color: var(--purple); }
+.download-progress { width: 100%; max-width: 320px; height: 6px; accent-color: var(--mint); }
 .update-error { color: var(--red-light); font-size: 13px; }
 .compact { max-width: 340px; gap: 6px; }
 .compact .update-button { padding: 7px 12px; font-size: 13px; }

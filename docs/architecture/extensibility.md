@@ -111,7 +111,7 @@ Built-in blocks stay Vue components wrapped with `vueBlock(Component)` (`src/blo
 
 Blocks render in the app's document, so they inherit its stylesheet. A block that wants to look native uses the [design system](../design-system.md):
 
-- **Tokens** are the stable theming API: the semantic colours (`--color-accent`, `--color-success`, `--color-warning`, `--color-danger`, `--color-info` and their `-soft`, `-ink`, `-border` variants), surfaces and text (`--surface`, `--border`, `--text`, `--muted`…), and the spacing, radius and type scales. Always give a fallback (`var(--color-success, #3ddc84)`), so the block still renders in an older host or a future sandbox.
+- **Tokens** are the stable theming API: the semantic colours (`--color-accent`, `--color-success`, `--color-warning`, `--color-danger`, `--color-info` and their `-soft`, `-ink`, `-border` variants; `--color-on-accent` for text on a solid accent), surfaces and text (`--surface`, `--border`, `--text`, `--muted`…), and the spacing, radius and type scales. Always give a fallback (`var(--color-success, #3ddc84)`), so the block still renders in an older host or a future sandbox.
 - **Global classes** give the app's controls without a framework: `btn` with `btn-primary`, `btn-sm` and the other modifiers, `chip` with `aria-pressed`, `tag` with `tag-green` and the other tones, `icon-btn` with `icon-btn-sm` and the other sizes, `card`, `input`, `field`, `bar`, `spinner`, `label`, `sr-only`. These are a convenience while blocks share the host document. If external plugins move to a sandboxed iframe, the host will have to inject this stylesheet there to keep them.
 
 Built-in blocks use the Vue primitives (`components/ui`), which render the same classes.
@@ -121,26 +121,38 @@ Built-in blocks use the Vue primitives (`components/ui`), which render the same 
 | Level | Content | When it is in the prompt | Cost |
 |---|---|---|---|
 | Catalog | `id` + `summary` | Plan generation only, filtered by the plan's domain tags | ~25 tokens per block |
-| Spec | `schema` + `instructions` | Only for the blocks the planner assigned to the lesson (max 2–3) | Same as one block today |
+| Spec | `schema` + `instructions` | At most two blocks assigned to the lesson | Depends on the selected specs |
 | Knowledge packs | Domain rules, e.g. Rust conventions, math notation | Only when the plan's language/domain matches | Same |
 
 The planner assigns each lesson `blocks: ["step-trace", "math/graph"]`. The lesson generator receives only those specs. Lesson cost does not depend on how many blocks are installed. Plans created before this change (no `blocks` field) get a default set.
 
-### As implemented (stage 2)
+### Current request budgets
 
 - `BlockSpec.summary` is the catalog line. `planTask` and `refinePlanTask` list `id: summary` for every block, and the plan schema adds `blocks` to each lesson as an enum of known ids. The planner is told to pick 0–2, prefer one, and use `[]` for `test` lessons.
-- `lessonTask` calls `selectBlocks(lesson.blocks)`: the visualization schema and instructions contain only those blocks. Unknown ids (for example an uninstalled plugin) are dropped. With no blocks the schema is `{ "type": "null" }` and the prompt says so.
-- Lessons without a `blocks` field (plans made before stage 2) get every block, so their prompt is byte-for-byte what it was. Revising such a plan makes the planner fill in `blocks`.
+- `lessonTask` uses up to two selected, installed blocks in the planner's order. With an empty selection the learn card has no visualization field. The combined schema also has an escaped-size limit for the Windows CLI.
+- Plans without a `blocks` field get a small built-in selection based on the lesson kind and domain. The number of installed blocks has no effect on that request. Assessments use completed topics from their own module. Other lessons include up to four recent completed topics.
+- The strict lesson schema defines fields by card type and runtime. Trace requests send the code and the relevant answers. The model returns changes to memory and output, and the server rebuilds the snapshots for the UI.
 - `tags` (filtering the catalog by domain) are deferred. With 10 blocks the whole catalog is about 10 lines; filtering pays off once installed plugins make it long.
 
-Measured on a JavaScript lesson (characters sent to the CLI):
+The table measures UTF-8 bytes in the app's prompt, system instructions and serialized schema on fixed fixtures. The values exclude provider-added context and model output.
 
-| Lesson blocks | Schema | Prompt | Total |
-|---|---|---|---|
-| all (legacy plan) | 11,932 | 15,383 | 27,315 |
-| `["step-trace"]` | 3,900 | 9,322 | 13,222 |
-| `["system-sim"]` (the largest block) | 6,335 | 11,713 | 18,048 |
-| `[]` | 3,276 | 7,634 | 10,910 |
+| Request | Before | After |
+|---|---:|---:|
+| Browser coding lesson without blocks | 13,024 | 7,548 |
+| Mixed lesson with `step-trace` | 14,291 | 8,754 |
+| Legacy design lesson | 35,825 | 12,693 |
+| Docker ML lesson with `gradient-descent` | 17,928 | 11,533 |
+| Python assessment with AI review | 11,166 | 5,856 |
+| Code trace | 3,482 | 2,676 |
+
+One local Codex CLI run per version with low effort and the same synthetic examples, before local lesson test verification:
+
+| Request | Input tokens | Output tokens | Response time |
+|---|---:|---:|---:|
+| Seven-card JavaScript lesson | 22,863 → 20,561 | 3,532 → 2,565 | 74.8 s → 55.8 s |
+| Code trace | 20,797 → 20,574 | 754 → 607 | 19.3 s → 16.3 s |
+
+`tests/unit/ai-prompt-budget.test.ts` checks representative input budgets. The final NDJSON response includes `usage` with separate byte counts for the prompt, system instructions, schema and normalized model output. `usage.tokens` contains provider-reported counts when available, including cache and reasoning details exposed by the provider. Set `THINKLING_AI_USAGE=1` to log counts, task type, provider, effort and elapsed time to the server console. The log contains no prompt or answer text. [Codex JSON events](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable) · [Claude token accounting](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
 
 ## Runtime loading
 

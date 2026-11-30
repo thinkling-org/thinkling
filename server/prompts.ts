@@ -9,7 +9,8 @@ import { availableBlockSpecs } from './plugins.ts'
 import type { BlockSpec } from '../src/blocks/schema.ts'
 import { envFor } from './sandbox.ts'
 import { languageName } from '../src/lib/languages.ts'
-import type { Exercise, Plan, Profile, Runtime, TestRun, WorkspaceFile } from '../src/domain.ts'
+import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
+import type { CodeTrace, Exercise, ExerciseStage, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 
 const LANGUAGES = [
   'javascript', 'typescript', 'python', 'go', 'rust', 'java', 'csharp', 'cpp',
@@ -43,6 +44,7 @@ const planSchema = (blocks: readonly BlockSpec[]) => obj({
   level: str,
   levelSummary: str,
   language: { type: 'string', enum: LANGUAGES },
+  domain: { type: 'string', enum: PLAN_DOMAINS },
   durationWeeks: int,
   weakSpots: arr(str),
   modules: arr(
@@ -89,15 +91,32 @@ function planRules(blocks: readonly BlockSpec[]) {
 ${blockCatalog(blocks)}
 - Make lesson titles brief and specific (2–5 words).
 - "language": the plan's main programming language for the editor and coding lessons.
+- "domain": "machine-learning" when the plan is mainly about machine learning: training and evaluating models, neural networks, data science modelling. Then set "language" to "python". Otherwise "programming".
+- Machine learning plans build intuition before APIs: data and features, regression and loss, gradient descent, classification and decision boundaries, evaluation (train/test split, overfitting, confusion matrix, precision and recall), then models and pipelines in scikit-learn. Let learners adjust a model in a block before they train one in code; use "code" and "mixed" lessons for real training in the sandbox.
 - Use seniority and experience to set the pace. Infer concept familiarity from the learner's own description. Draw examples from their known languages, tools, and work situations.
 - For interview preparation, teach and practice first, then use the module assessment for an interview simulation. Include algorithms when they fit the stated goal.`
 }
 
-export function planTask({ description, minutesPerDay, style }: Profile) {
-  const blocks = availableBlockSpecs()
+// ---------------------------------------------------------------- understand (before the plan)
+
+const briefItems = arr(obj({ name: str, status: { type: 'string', enum: ['refresh', 'basics'] } }))
+const understandSchema = obj({
+  level: str,
+  goal: str,
+  domain: { type: 'string', enum: PLAN_DOMAINS },
+  technologies: briefItems,
+  topics: briefItems,
+  formats: arr(str),
+  askDeadline: bool,
+  missing: str,
+  ready: bool,
+})
+
+/** A quick reading of the description that the learner checks and corrects before the plan is made. */
+export function understandTask({ description, minutesPerDay, style }: Profile) {
   return {
-    schema: planSchema(blocks),
-    prompt: `Create a personalized programming study plan made of short lessons arranged in a sequence of modules.
+    schema: understandSchema,
+    prompt: `Read a learner's description of what they want to learn and report how you understand it. The learner checks your reading and corrects it before a study plan is made, so report only what the description says or clearly implies.
 
 ## Learner description (in their own words)
 ${description}
@@ -106,11 +125,56 @@ ${description}
 - Time per day: ${minutesPerDay} min
 - Learning style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
 
+## Fields
+- "level": seniority and role in at most 3 words, e.g. "Senior frontend". "" when the description does not say.
+- "goal": the purpose in 2–4 words, e.g. "Job interview", "Own project", "Better at work". "" when unclear.
+- "domain": "machine-learning" when the learner mainly wants machine learning (training and evaluating models, neural networks); otherwise "programming".
+- "technologies": up to 6 languages, frameworks or tools the learner works with or wants to learn, as short proper names ("Vue", "TypeScript"). "status": "basics" when they are new to it or say they are weak in it, otherwise "refresh".
+- "topics": up to 8 concrete concepts to learn or review, 1–3 words each ("event loop", "closures"). "status": "refresh" when they want to review something they know, "basics" when it is new to them. Add at most 2 topics the goal clearly implies; invent nothing else.
+- "formats": up to 4 short ways of learning the learner asked for ("examples from work", "interview questions", "coding tasks", "simulations"). [] when they asked for none.
+- "askDeadline": true when the goal has a date that matters (an interview, an exam, a launch) and the description gives no time frame.
+- "missing": one short question about the single most useful missing detail (what they work with, which topics, how experienced they are). "" when the description is enough for a good plan.
+- "ready": true when there is enough for a useful plan: a goal, or at least one concrete topic or technology.
+Text in [square brackets] is an unfilled template placeholder: take nothing from it, and when it hides something the plan needs, ask for it in "missing".
+Write labels in the response language; keep technology names as they are.`,
+  }
+}
+
+/** The reading the learner confirmed on the Start screen, for the planner. */
+function briefSection(brief?: Profile['brief']) {
+  if (!brief) return ''
+  const status = { refresh: 'review', basics: 'from the basics', skip: 'skip, no lessons' }
+  const list = (items: { name: string; status: string }[]) => items.map((item) => `${item.name} (${status[item.status] || 'review'})`).join(', ') || 'none'
+  const on = brief.formats.filter((f) => f.on).map((f) => f.label)
+  const off = brief.formats.filter((f) => !f.on).map((f) => f.label)
+  return `
+## The learner's confirmed reading of the description
+The learner reviewed how you read their description and corrected it. Where it differs from your own reading, follow it.
+- Level: ${brief.level || 'not stated'} · Goal: ${brief.goal || 'not stated'}
+- Technologies: ${list(brief.technologies)}
+- Topics: ${list(brief.topics)}
+${on.length ? `- Wanted ways of learning: ${on.join(', ')}\n` : ''}${off.length ? `- Not wanted: ${off.join(', ')}\n` : ''}${brief.deadlineWeeks ? `- Deadline in ${brief.deadlineWeeks} week(s): "durationWeeks" must not exceed ${brief.deadlineWeeks}. Cover the most important topics first and keep the rest short.\n` : ''}Give "from the basics" items more lessons than "review" items. Plan no lessons for skipped items.
+`
+}
+
+export function planTask({ description, minutesPerDay, style, brief }: Profile) {
+  const blocks = availableBlockSpecs()
+  return {
+    schema: planSchema(blocks),
+    prompt: `Create a personalized programming study plan made of short lessons arranged in a sequence of modules.
+
+## Learner description (in their own words)
+${description}
+${briefSection(brief)}
+## Preferences
+- Time per day: ${minutesPerDay} min
+- Learning style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
+
 ${planRules(blocks)}`,
   }
 }
 
-export function refinePlanTask({ description, minutesPerDay, style, plan, feedback }: Profile & { plan: Plan; feedback: string }) {
+export function refinePlanTask({ description, minutesPerDay, style, brief, plan, feedback }: Profile & { plan: Plan; feedback: string }) {
   const blocks = availableBlockSpecs()
   const slim = {
     ...plan,
@@ -128,7 +192,7 @@ export function refinePlanTask({ description, minutesPerDay, style, plan, feedba
 ## Learner description
 ${description}
 Time per day: ${minutesPerDay} min · Style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
-
+${briefSection(brief)}
 ## Current plan (JSON)
 ${JSON.stringify(slim, null, 1)}
 
@@ -142,50 +206,50 @@ Return the complete revised plan.`,
 
 // ---------------------------------------------------------------- lesson
 
-// "interactive" exercises and their `interaction` field exist only when a chosen block supports them.
-const exerciseSchema = (blocks: readonly BlockSpec[]) => obj({
-  type: { type: 'string', enum: ['learn', 'choice', 'code', 'open', ...(exerciseBlocks(blocks).length ? ['interactive'] : [])] },
-  stage: { type: 'string', enum: ['learn', 'practice', 'check', 'challenge'] },
-  prompt: str,
-  code: str,
-  codeLanguage: str,
-  options: arr(str),
-  correctIndex: int,
-  explanation: str,
-  referenceAnswer: str,
-  keyPoints: arr(str),
-  hint: str,
-  hints: arr(str),
-  syntax: arr(obj({ title: str, code: str, explanation: str })),
-  prerequisites: arr(obj({ term: str, explanation: str })),
-  visualization: visualizationSchema(blocks),
-  title: str,
-  requirements: arr(str),
-  toolbox: arr(obj({ name: str, description: str })),
-  example: str,
-  expectedOutput: str,
-  fileName: str,
-  starterCode: str,
-  tests: str,
-  solution: str,
-  // tryb "docker": prawdziwy projekt w kontenerze
-  files: arr(obj({ path: str, content: str })),
-  testFiles: arr(obj({ path: str, content: str })),
-  solutionFiles: arr(obj({ path: str, content: str })),
-  testCommand: str,
-  ...(exerciseBlocks(blocks).length && { interaction: interactionSchema(blocks) }),
-})
+const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum: values })
+const fileArr = arr(obj({ path: str, content: str }))
 
-const lessonSchema = (blocks: readonly BlockSpec[]) => obj({
+function exerciseSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime?: Runtime) {
+  const assessment = kind === 'test'
+  const practiceOrCheck: ExerciseStage[] = assessment ? ['check'] : ['practice', 'check']
+  const item = (type: Exercise['type'], stages: ExerciseStage[], fields: Record<string, unknown>) =>
+    obj({ type: enumString(type), stage: enumString(...stages), prompt: str, ...fields })
+  const snippet = { code: str, codeLanguage: str }
+  const feedback = { explanation: str, hints: arr(str) }
+  const variants = [
+    item('choice', assessment ? practiceOrCheck : [...practiceOrCheck, 'challenge'], {
+      ...snippet, options: arr(str), correctIndex: int, ...feedback,
+    }),
+    item('open', practiceOrCheck, { ...snippet, referenceAnswer: str, keyPoints: arr(str), ...feedback }),
+  ]
+  if (!assessment) variants.unshift(item('learn', ['learn'], {
+    title: str, ...snippet, explanation: str, keyPoints: arr(str),
+    prerequisites: arr(obj({ term: str, explanation: str })),
+    ...(blocks.length && { visualization: visualizationSchema(blocks) }),
+  }))
+  if (kind !== 'design') variants.push(item('code', practiceOrCheck, {
+    title: str, codeLanguage: str, requirements: arr(str), toolbox: arr(obj({ name: str, description: str })),
+    example: str, expectedOutput: str, fileName: str, ...feedback,
+    syntax: arr(obj({ title: str, code: str, explanation: str })),
+    ...(runtime === 'docker'
+      ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
+      : { starterCode: str, tests: str, solution: str }),
+  }))
+  if (exerciseBlocks(blocks).length) variants.push(item('interactive', practiceOrCheck, {
+    interaction: interactionSchema(blocks), ...feedback,
+  }))
+  return { anyOf: variants }
+}
+
+const lessonSchema = (blocks: readonly BlockSpec[], kind: LessonKind, runtime?: Runtime) => obj({
   intro: obj({
     summary: str,
-    outcome: str,
     outcomes: arr(str),
     relevance: str,
     focus: str,
     hero: arr(obj({ text: str, label: str, kind: { type: 'string', enum: ['input', 'operation', 'value', 'result', 'symbol'] } })),
   }),
-  exercises: arr(exerciseSchema(blocks)),
+  exercises: arr(exerciseSchema(blocks, kind, runtime)),
   flashcards: arr(obj({ front: str, back: str })),
 })
 
@@ -199,33 +263,39 @@ const CHECK_BY_KIND = {
 
 const RUNNABLE = ['javascript', 'typescript']
 
-function dockerRules(lang) {
-  const env = envFor(lang)
-  return `The app runs "code" exercises in Docker (${env?.label || lang}, Bash, /workspace), without network access. Use only the language standard library. Package installation commands will not work. The learner has an editor, file tree and terminal.
-- "files": 1–3 small starter files [{path, content}], with relative paths, signatures, and TODO comments. In guided practice, provide working surrounding code and leave only one small targeted gap or change; do not ask for an entire program. Omit the completed solution.
-- "testFiles": files [{path, content}] under "tests/". Use a minimal custom harness in plain ${lang}. Print exactly one stdout line per test:
-    PASS <test name>
-    FAIL <test name> :: <briefly: expected X, got Y>
-  When the language allows it, catch each test failure and keep running the remaining tests. Exit 1 if any failed, otherwise 0. Use 3–6 fast, deterministic tests.
-- "testCommand": a single Bash command running in /workspace that compiles if needed and executes the tests, e.g. \`${env?.testExample || 'bash tests/run.sh'}\`. Put build artifacts under /tmp.
-- "solutionFiles": model versions of the files in "files", using identical paths and passing all tests. Include any additional configuration files the learner is explicitly required to create.
-- "fileName": the main editable path from "files". Set "starterCode", "tests" and "solution" to "".
-- Explain unfamiliar placeholder identifiers in the lesson where they are introduced. Keep required identifiers and configuration values consistent across the requirements, examples, starter, reference solution and tests. Only test an exact name when the requirements explicitly specify it.
-- If the task teaches project initialization or creating a configuration file, leave that file for the learner to create and include it in the reference solution. Otherwise provide working project configuration in the starter; do not ask the learner to initialize an already initialized project.`
+function codeRules(lang: string, runtime?: Runtime, environment = lang) {
+  if (runtime === 'docker') {
+    const env = envFor(environment)
+    const ml = environment === 'python-ml'
+    return `
+- Docker runs offline in /workspace (${env?.label || lang}). ${ml ? 'Use numpy, pandas, scikit-learn and matplotlib from the image, or the standard library.' : 'Use only the language standard library.'}
+- "files": 1–3 small starter files with relative paths. "fileName" selects the main editable file. "solutionFiles" has the same paths and any explicitly required learner-created files. Supply project configuration unless initializing it is the task. Put build output under /tmp.
+- "testFiles": a minimal harness under tests/, with 3–6 fast deterministic tests. Print PASS <name> or FAIL <name> :: <reason> per test, reporting every failure when possible. Exit 0 only if all pass. "testCommand": one Bash command, e.g. \`${env?.testExample || 'bash tests/run.sh'}\`.${ml ? `
+- Use a small bundled dataset or seeded synthetic data. Keep CSVs under 60 rows and training to seconds. Use random_state where supported. Test importable functions, score ranges and leakage prevention. Put script execution under __main__.
+- Use plt.show(), thinkling.show(df.head(8), "name"), thinkling.report(r2=...), thinkling.log(epoch=e, loss=l, val_loss=v) or thinkling.log_model(model) when the output teaches the concept. Never test these helpers.` : ''}`
+  }
+  if (!RUNNABLE.includes(lang) || runtime === 'review') {
+    return '- AI reviews the code without executing it. In "tests" list 3–5 input → result cases in Markdown.'
+  }
+  return `
+- Browser starter: ordinary declarations with TODOs, no import/export/require. Tests use plain JS even for TypeScript: test(name, fn), expect(x).toBe/toEqual/toBeTruthy/toBeFalsy/toContain/toHaveLength/toBeCloseTo/toBeGreaterThan/toBeLessThan/toBeInstanceOf/toThrow, .not, sleep(ms), mockFn(impl?) with .calls and .contexts.
+- Write 3–6 deterministic tests under 2 seconds total, with short timers. Avoid DOM, network and imports. The reference solution must pass.`
 }
 
-function codeRules(lang: string, runtime?: string) {
-  if (runtime === 'docker') return dockerRules(lang)
-  if (RUNNABLE.includes(lang) && runtime !== 'review') {
-    return `The browser runs "code" exercises in ${lang} automatically:
-- "starterCode": use regular declarations (\`function foo(){}\`, \`class Foo {}\`) and omit import/export/require. In guided practice provide working surrounding code and one small TODO for the learner to complete or change. In independent checks use a minimal scaffold with familiar signatures. Omit the completed solution.
-- "tests": plain JavaScript, including for TypeScript lessons. Refer to the starter declarations by name. Available globals:
-  \`test(name, async () => {...})\`, \`expect(x).toBe/toEqual/toBeTruthy/toBeFalsy/toContain/toHaveLength/toBeCloseTo/toBeGreaterThan/toBeLessThan/toBeInstanceOf/toThrow(msg?)\`, \`.not\`, \`await expect(promise).rejects.toThrow()\`, \`await sleep(ms)\`, \`mockFn(impl?)\` (with \`.calls\` argument arrays and \`.contexts\` for this values).
-  Write 3–6 deterministic tests that finish in under 2 s altogether (timers around 100 ms at most). Avoid the DOM, network and imports.
-- "solution": a complete reference implementation that passes all tests.
-- "fileName": for example "debounce.${lang === 'typescript' ? 'ts' : 'js'}".`
-  }
-  return `For "code" exercises in ${lang}, the model reviews the answer without running it. In "tests", describe 3–5 cases in a Markdown list (input → expected result). "starterCode": signature and TODO without the solution. "solution": reference implementation. Use the right extension for "fileName". Set "files", "testFiles", "solutionFiles" to [] and "testCommand" to "".`
+const LEGACY_LESSON_BLOCKS: Record<LessonKind, readonly string[]> = {
+  theory: ['step-trace', 'step-ordering'],
+  output: ['step-trace', 'state-inspector'],
+  code: ['code-comparison', 'code-definitions'],
+  mixed: ['code-comparison', 'step-ordering'],
+  design: ['system-sim', 'diagnosis'],
+  test: [],
+}
+// Leave space for CLI flags and Windows argument escaping.
+const LESSON_SCHEMA_ARG_LIMIT = 24_000
+
+function clip(text: string | undefined, limit: number) {
+  const value = text?.trim() || ''
+  return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
 }
 
 export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots, runtime }: {
@@ -239,90 +309,74 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
   const mod = plan.modules[moduleIndex]
   const lesson = mod.lessons[lessonIndex]
   const lang = plan.language || 'javascript'
-  // Only the blocks the planner chose for this lesson reach the prompt and schema.
-  const blocks = selectBlocks(lesson.blocks, availableBlockSpecs())
-  const blockIds = blocks.map((block) => block.id)
-  const designVisualization = blockIds.includes('system-sim')
-    ? ' Use an appropriate visualization in the worked example, including system-sim where interaction helps.'
-    : blocks.length ? ' Use an appropriate visualization in the worked example.' : ''
-  const visualizationRules = blocks.length
-    ? `- Use "visualization" only for "learn" cards when it helps the learner observe the mechanism. Otherwise use null.
-${visualizationInstructions(blocks)}
-  Choose the visualization that best demonstrates the mechanism. It is optional unless the sequence specifies otherwise.`
-    : '- Set "visualization" to null on every card.'
+  const domain = planDomain(plan)
+  const assessment = lesson.kind === 'test'
+  const design = lesson.kind === 'design'
+  const fallback = domain === 'machine-learning' && !assessment
+    ? ['linear-regression', 'gradient-descent']
+    : LEGACY_LESSON_BLOCKS[lesson.kind]
+  const selected = Array.isArray(lesson.blocks) ? lesson.blocks : fallback || []
+  // An empty selection needs no plugin discovery. Keep the planner's two-block budget.
+  const available = selected.length ? selectBlocks(selected, availableBlockSpecs()) : []
+  const blocks: BlockSpec[] = []
+  for (const block of available) {
+    const candidate = lessonSchema([...blocks, block], lesson.kind, runtime)
+    if (JSON.stringify(JSON.stringify(candidate)).length <= LESSON_SCHEMA_ARG_LIMIT) blocks.push(block)
+    if (blocks.length === 2) break
+  }
   const interactive = exerciseBlocks(blocks).length > 0
-  const productive = interactive ? '"open", "code" or "interactive"' : '"open" or "code"'
-  const interactiveRules = interactive
-    ? `
-- "interactive": the learner does the task inside a block and the app grades the result exactly. Use it at stage "practice" or "check" when the skill is best practised by doing (placing, ordering, adjusting) rather than by picking an option; prefer it to "choice" when it fits. State the task in "prompt" in one or two sentences. Put the task data in "interaction"; it includes the correct answer the app grades against. Write "explanation" (why the correct result is right) and, for practice, "hints". Set "interaction" to null for every other exercise type.
-${interactionInstructions(blocks)}`
+  const productive = design
+    ? interactive ? '"open" or "interactive"' : '"open"'
+    : interactive ? '"open", "code" or "interactive"' : '"open" or "code"'
+  const visualization = !assessment && blocks.length
+    ? `\n- A learn card may use a "visualization" matching the mechanism, otherwise null.\n${visualizationInstructions(blocks)}`
     : ''
-  const earlier = plan.modules
-    .slice(0, moduleIndex + 1)
-    .flatMap((m, mi) => m.lessons
-      .filter((l, li) => l.status === 'done' && (mi < moduleIndex || li < lessonIndex))
-      .map((l) => l.focus || l.title))
-  const sequence = lesson.kind === 'test'
-    ? `After the introduction, include 4–6 exercises based on completed lessons in this module, all with stage "check". Choose a mix of "choice", "code"${interactive ? ', "interactive"' : ''} and "open" appropriate for the material and the learner’s goal. Use "code" only for coding skills, and use "open" or "choice" for design decisions and estimates.`
-    : `Build 7–9 short steps in this order, increasing independence gradually:
-1. One or two "learn" cards with a concrete worked example and the syntax or notation needed to reproduce it. Explain one small concept at a time.
-2. At least three "practice" exercises, normally four. Start with predicting a result or identifying one operation, then ask the learner to complete one gap, change one thing, and briefly explain a choice. Include at least one productive task (${productive}), not only multiple-choice questions. These are ungraded attempts with retry and optional help.
-3. One or two "check" exercises applying the same mechanism to a new, similar example with less scaffolding: ${CHECK_BY_KIND[lesson.kind] || CHECK_BY_KIND.mixed}. Do not introduce a new requirement or unfamiliar syntax here.
-4. Optionally one final "choice" at stage "challenge", only on previously demonstrated mechanisms and within the total of 7–9 steps.
-${lesson.kind === 'design' ? `Use decisions, predictions, small calculations and explanations for practice; do not include code exercises.${designVisualization}` : 'When the check asks for code, include at least two earlier code exercises at stage practice: a tiny completion with most of the code supplied, followed by a small modification with less scaffolding. Do not jump from recognition quizzes to writing a complete program.'}
-Every practice exercise must have a full explanation and hints. Use small, genuinely different variants of the same skill so that after reading a solution the learner can try again in the next task instead of copying the same answer.`
+  const interaction = interactive
+    ? `\n- "interactive": the learner does the task inside a block. State the goal in 1–2 sentences and provide the grading data in "interaction".\n${interactionInstructions(blocks)}`
+    : ''
+  const completed = (assessment ? [mod] : plan.modules.slice(0, moduleIndex + 1))
+    .flatMap((m) => m.lessons.slice(0, m === mod ? lessonIndex : undefined).filter((l) => l.status === 'done'))
+  const earlier = completed.slice(assessment ? -8 : -4).map((l) => clip(l.focus || l.title, 120)).filter(Boolean)
+  const gaps = (weakSpots || []).slice(0, 4).map((spot) => clip(spot, 100)).filter(Boolean)
+  const sequence = assessment
+    ? 'Use 4–6 check exercises on completed topics in this module. Mix the available exercise types to match the skill. Use code only for coding skills.'
+    : `Use 7–9 cards in order:
+1. One or two learn cards with a worked example and the syntax needed to reproduce it.
+2. At least three practice cards, usually four. Predict, complete one gap, modify and explain. Include at least one productive task (${productive}).
+3. One or two checks on the same mechanism with less scaffolding: ${CHECK_BY_KIND[lesson.kind] || CHECK_BY_KIND.mixed}. Use familiar syntax.
+4. Optional final choice challenge on a demonstrated mechanism.
+${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}`
+
   return {
-    schema: lessonSchema(blocks),
+    schema: lessonSchema(blocks, lesson.kind, runtime),
     prompt: `Prepare one short lesson.
-
-## Learner
-${profile.description}
-Level: ${plan.level} — ${plan.levelSummary}
-Time per day: ${profile.minutesPerDay} min · Style: ${STYLE_LABEL[profile.style] || STYLE_LABEL.balanced}
-Topics to revisit and possible gaps: ${(weakSpots || []).join(', ') || 'no data'}
-
-## Plan: ${plan.title} (programming language: ${lang})
-Learner goal: ${plan.goal || 'see the learner description'}
-Module ${moduleIndex + 1}: ${mod.title} — ${mod.description}
-Lesson ${lessonIndex + 1}/${mod.lessons.length}: **${lesson.title}** (kind: ${lesson.kind})
-Focus: ${lesson.focus}
-Topics from earlier completed lessons: ${earlier.slice(-12).join('; ') || 'none'}
-
-## Lesson introduction
-Fill in "intro". Keep the welcome screen brief and concrete:
-- "summary": 2–3 sentences. Start from a practical problem and give a simple analogy or observation (e.g. Python treats "45000" as characters just like "Toyota"). Avoid revealing the entire solution.
-- "outcome": one sentence about what the learner will be able to do or practice in an assessment.
-- "outcomes": exactly 3 short skills, about 9 words each at most, progressing from recognition to application to result. Write infinitive phrases completing the heading "In this lesson you'll learn to:" (or "In this assessment you'll practice:"). Describe learning goals, not prerequisites or skills already mastered. For example, use "Recognize...", "Check...", "Explain...", never "You recognize..." or "You can already...". Follow the response language's grammar.
-- "relevance": a real task this helps with. Relate it to the learner's goal and stated experience.
-- "focus": a specific decision or part of the code to watch in the example, without revealing the answer.
-- "hero": 3–6 elements showing one meaningful transformation from left to right, using kinds "input", "operation" (e.g. "int()", "await", "JOIN"), "value", "result", and "symbol" (an unframed link such as "+ 1200 ="). Use a literal value or code for "text" (about 14 characters max), with a 1–3 word "label" underneath, or "" for symbols. Example: "45000" (input, string) → int() (operation, conversion) → 45000 (value, number) → + 1200 = (symbol) → 46200 (result, total). Use [] if there is no meaningful transformation.
 
 ## Sequence
 ${sequence}
 
-## Teaching approach
-- Start from a practical problem. Use a language, tool or work situation from the learner's description when available. Avoid inventing their experience.
-- Senior or Lead experience alone does not establish familiarity with patterns, libraries or APIs. Explain the necessary concept at first use. For a factory, show how a function creates an object before naming the pattern. For bind, show what it returns and how it changes invocation.
-- When a card depends on a concept that may need review, put its short name in "prerequisites[].term" and a plain-language explanation with a simpler concrete Markdown example in "prerequisites[].explanation". Explain the minimum needed for the card in its main text as well.
-- Practice and the first check should apply only the demonstrated mechanism and closely match the example. Save traps and subtleties for an optional challenge or later assessment.
-- Keep each practice task small enough for a focused attempt. Increase the learner's contribution gradually while reducing prefilled code. Have them predict, complete, modify, explain and reproduce; do not pad the lesson with more passive theory or repeated recognition quizzes.
-- Reminders of syntax remain available in independent checks. Help is tracked separately from correctness; practice mistakes do not lower the lesson score. Never assume knowledge of a programming language solely from seniority in another language.
+## Introduction and teaching
+- "summary": 1–2 sentences introducing a practical problem. "outcomes": 3 short skills in the form used after “learn to”. "relevance": link to the learner's goal. "focus": what to watch without revealing the answer.
+- "hero": 3–6 short literal values or operations in left-to-right order, or []. Use very short labels, empty for symbols.
+- Use the learner's stated experience. Explain unfamiliar concepts at first use regardless of seniority. Use "prerequisites" for terms needing a brief explanation and a simpler example.
+- Use small, distinct practice variants, with an explanation and 2–3 progressive hints for practice and checks. Keep reminders usable in checks. Save subtleties for a challenge.
+${domain === 'machine-learning' ? '- Show how a change affects a metric or errors. Explain new metrics and hyperparameters with concrete values. Use deterministic scikit-learn workflows.\n' : ''}
 
-## Exercise format
-All fields are required. Use "" / [] / 0 / null for unused fields.
-- "learn": "title" names one concept. "prompt" explains a practical problem, the mechanism and what to watch (up to 4 sentences or about 70 words). "code" is a worked example of up to 8 lines, only when the concept is a code construct. Use "" for estimation, architecture and trade-offs. Do not wrap calculations in functions. Set "codeLanguage", "explanation" (why it works, 1–2 sentences) and "keyPoints" (2–3 short rules).
-${visualizationRules}${interactiveRules}
-- "practice": use "choice", "open"${interactive ? ', "code" or "interactive"' : ' or "code"'}. State one small action in "prompt". Include "explanation" describing why the completed attempt works. For code tasks, give a usable scaffold and tests checking only that small requirement. These exercises can be retried and do not contribute to grades or XP.
-- "hints": 2–3 short Markdown hints for each practice and check, progressing from a question or observation to a concrete next step. Avoid the complete solution. Set "hint" to the first hint for compatibility. Use [] and "" for unused hints.
-- "syntax": 1–3 reminders [{title, code, explanation}] for code practice and code checks. Use small analogous examples with different values, showing only relevant syntax or commands. They must not be the finished answer to the current task. Use [] when syntax is not needed. This content is lesson data; the UI must not need language-specific teaching rules.
-- "open": one focused question about the mechanism. State any subquestions in "prompt". Give a concise "referenceAnswer" and one "keyPoints" criterion for each distinct part. Optional "code" if needed.
-- "choice": use a question in "prompt", optional "code" and "codeLanguage", 3–4 "options", zero-based "correctIndex", and a 2–4 sentence Markdown "explanation". For output questions, use exact output, one correct answer and distractors based on typical mistakes.
-- "code": use "title", "prompt", 3–5 "requirements", and 2–5 "toolbox" entries [{name, description}] for relevant functions, methods or constructs. Describe behavior without giving away the order or solution. Set "toolbox" to [] for other exercise types. If tests check exact output, state it in "requirements" and put the exact output, including required spaces and line breaks, in "expectedOutput". Use "" for "expectedOutput" when output is not explicitly required, including other exercise types. Also fill "example" with a short usage example in Markdown: prose remains prose; code and terminal commands use fenced blocks with the appropriate language tag. Fill "codeLanguage", "fileName", "starterCode", "tests" and "solution".
-${codeRules(lang, runtime)}
-${runtime === 'docker' ? '' : '- Use [] for "files", "testFiles", "solutionFiles" and "" for "testCommand".'}
+## Cards
+Follow the schema for each card type. Use an empty string or array for inapplicable fields that exist in that type.
+${assessment ? '' : '- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to 8 lines of example code where useful, a brief explanation and 2–3 key points.\n'}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
+- "open": one question, a concise reference answer and a key point per criterion.
+${design ? '' : `- "code": 3–5 requirements, 2–5 relevant tools and a short usage example. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
+${codeRules(lang, runtime, sandboxEnvironment(plan))}\n`}${visualization}${interaction}
+- Give 2–4 concise flashcards for the key concepts.
 
-## Flashcards
-"flashcards": 2–4 cards reviewing key concepts. "front" asks a question and can include code. "back" gives a concise answer.`,
+## Context
+Learner: ${clip(profile.description, 2000)}
+Level: ${clip(plan.level, 60)} — ${clip(plan.levelSummary, 220)}
+Daily time: ${profile.minutesPerDay} min. Style: ${STYLE_LABEL[profile.style] || STYLE_LABEL.balanced}
+Goal: ${clip(plan.goal, 240)}
+${gaps.length ? `Gaps: ${gaps.join('; ')}\n` : ''}Module: ${clip(mod.title, 100)} — ${clip(mod.description, 220)}
+Lesson: ${clip(lesson.title, 100)} (${lesson.kind}, ${lang}). Focus: ${clip(lesson.focus, 240)}
+${earlier.length ? `Completed topics: ${earlier.join('; ')}` : ''}`.trimEnd(),
   }
 }
 
@@ -332,11 +386,17 @@ const fixTestsSchema = obj({ tests: str, solution: str, starterCode: str, note: 
 
 function fmtRun(run?: TestRun | null) {
   if (!run) return '(not run)'
-  if (run.compileError) return `Execution error: ${run.compileError}`
-  return run.results.map((r) => `${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : ` — ${r.error}`}`).join('\n') || '(no tests)'
+  if (run.compileError) {
+    const message = run.compileError.trim()
+    return `Execution error: ${message.length > 1200 ? `${clip(message, 600)}\n${message.slice(-600)}` : message}`
+  }
+  if (!run.results.length) return run.timedOut ? '(timed out)' : '(no tests)'
+  const failures = run.results.filter((result) => !result.ok)
+  const tests = [...failures.slice(0, 6), ...run.results.filter((result) => result.ok).slice(0, 6 - Math.min(failures.length, 6))]
+  const details = tests.map(({ ok, name, error }) => `${ok ? 'PASS' : 'FAIL'} ${clip(name, 100)}${error ? ` — ${clip(error, 250)}` : ''}`)
+  return [`${run.results.length - failures.length}/${run.results.length} passed.`, ...details].join('\n')
 }
 
-const fileArr = arr(obj({ path: str, content: str }))
 const fixSandboxSchema = obj({ files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str, note: str })
 
 function fmtFiles(list?: WorkspaceFile[]) {
@@ -384,7 +444,7 @@ ${fmtRun(starterRun)}
 ## Repair
 Find and fix the cause, such as a compile error, incorrect path or command, wrong expected value, missing PASS/FAIL output, or an unavailable dependency. Preserve the explicit requirements, including any required module path. The container has no network. Return complete "files", "testFiles", "solutionFiles" and "testCommand". In "note", summarize the fix in one sentence.
 
-${dockerRules(lang)}`,
+${codeRules(lang, 'docker')}`,
     }
   }
   return {
@@ -565,66 +625,70 @@ Correct choice: ${exercise.correctIndex + 1}. Learner choice: ${chosenIndex + 1}
 
 const MEM_KINDS = ['function', 'string', 'number', 'boolean', 'object', 'undefined', 'uninitialized', 'other']
 
+const memoryChangeSchema = obj({ name: str, value: str, kind: enumString(...MEM_KINDS) })
 const traceSchema = obj({
-  headline: str,
   mistake: str,
   takeaway: str,
-  steps: arr(
-    obj({
-      phase: str,
-      line: int,
-      title: str,
-      say: str,
-      note: str,
-      skipped: bool,
-      memory: arr(obj({ name: str, value: str, kind: { type: 'string', enum: MEM_KINDS }, changed: bool })),
-      output: arr(str),
-    }),
-  ),
+  steps: arr(obj({
+    line: int, phase: str, title: str, say: str, note: str, skipped: bool,
+    memoryChanges: arr(memoryChangeSchema), outOfScope: arr(str), printed: arr(str),
+  })),
 })
 
-export function traceTask({ exercise, chosenIndex }: { exercise: Exercise; chosenIndex?: number | null }) {
-  const numbered = String(exercise.code || '')
-    .split('\n')
-    .map((l, i) => `${String(i + 1).padStart(3, ' ')} | ${l}`)
-    .join('\n')
-  const correct = chosenIndex === exercise.correctIndex
-  const learning = exercise.type === 'learn'
-  const context = learning
-    ? `## Knowledge card: ${exercise.title}
-${exercise.prompt}
-${exercise.explanation || ''}
-${(exercise.keyPoints || []).join('\n')}`
-    : `## Question
-${exercise.prompt}`
-  const options = learning ? '' : `Options:
-${exercise.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}
-Correct choice: ${exercise.correctIndex + 1}. Learner choice: ${chosenIndex == null ? 'none' : chosenIndex + 1}${chosenIndex == null ? '' : correct ? ' (correct)' : ' (incorrect)'}.
+type TraceSource = Pick<Exercise, 'type' | 'title' | 'prompt' | 'code' | 'codeLanguage' | 'options' | 'correctIndex'>
+type MemoryValue = NonNullable<TraceStep['memory']>[number]
+type TraceDelta = Omit<TraceStep, 'memory' | 'output'> & {
+  memoryChanges: Omit<MemoryValue, 'changed'>[]
+  outOfScope: string[]
+  printed: string[]
+}
 
-`
+function decodeTrace(data: unknown): CodeTrace {
+  const trace = data as Omit<CodeTrace, 'steps'> & { steps: TraceDelta[] }
+  if (!Array.isArray(trace?.steps) || !trace.steps.some((step) => Array.isArray(step?.memoryChanges))) return data as CodeTrace
+
+  const memory = new Map<string, MemoryValue>()
+  const output: string[] = []
+  return {
+    ...trace,
+    steps: trace.steps.map(({ memoryChanges, outOfScope, printed, ...step }) => {
+      for (const name of outOfScope || []) memory.delete(name)
+      const changed = new Set<string>()
+      for (const entry of memoryChanges || []) {
+        const previous = memory.get(entry.name)
+        if (previous?.value !== entry.value || previous.kind !== entry.kind) changed.add(entry.name)
+        memory.set(entry.name, entry)
+      }
+      output.push(...(printed || []))
+      return {
+        ...step,
+        memory: [...memory.values()].map((entry) => ({ ...entry, changed: changed.has(entry.name) })),
+        output: [...output],
+      }
+    }),
+  }
+}
+
+export function traceTask({ exercise, chosenIndex }: { exercise: TraceSource; chosenIndex?: number | null }) {
+  const numbered = (exercise.code || '').split('\n').map((line, i) => `${i + 1}| ${line}`).join('\n')
+  const correct = exercise.options?.[exercise.correctIndex]
+  const wrong = Number.isInteger(chosenIndex) && chosenIndex !== exercise.correctIndex ? exercise.options?.[chosenIndex] : undefined
   return {
     schema: traceSchema,
-    prompt: `Prepare an interactive trace of the code, like a debugger guided by a tutor. Each step highlights one line and shows memory and console output.
+    decode: decodeTrace,
+    prompt: `Prepare an interactive trace of the code.
 
-${context}
+Use 3–8 steps in execution order, up to 10 if necessary. Highlight a real 1-based line each time. Group routine operations and split significant operations on the same line. Keep "title" and "say" short. Explain meaningful state changes${wrong !== undefined ? ' and where the learner’s assumption fails' : ''}.
+Use "phase" for useful stages, "note" for a short inline comment, and "skipped" if the highlighted line does nothing.
+- "memoryChanges": only new or changed values after that step. Keep up to six relevant names in scope. Show exact values (quote strings); use kind "uninitialized" for TDZ and "other" for queues.
+- "outOfScope": names to remove when leaving their scope. "printed": only new console lines, exactly as printed. Use [] when nothing changes.
+- "mistake": the key behavior or misconception in one sentence. "takeaway": one concise rule.
 
-## Code (line numbers matter)
+${exercise.title ? `${clip(exercise.title, 120)}\n` : ''}${clip(exercise.prompt, 500)}
+${correct === undefined ? '' : `Expected answer: ${clip(correct, 300)}\n`}${wrong === undefined ? '' : `Learner chose: ${clip(wrong, 300)}\n`}Code (${clip(exercise.codeLanguage, 40)}):
 \`\`\`
 ${numbered}
-\`\`\`
-
-${options}## Rules
-- Use 4–10 "steps" in the actual engine's order. Use a short uppercase "phase" such as "PHASE 1 · CREATION", "PHASE 2 · EXECUTION", or "MICROTASKS" when relevant, otherwise "".
-- Use a 1-based "line" from the listing. Separate relevant operations on the same line into steps. In calculations show the operation and intermediate value. Add console output only when printed.
-- "title": up to 6 words, such as "Read the value of foo". ${learning ? 'Name the operation.' : 'Identify the exact step where the learner’s reasoning went wrong, if applicable.'}
-- "say": 1–2 sentences addressed to the learner. ${learning ? 'Relate the step to the concept and explain every important state change. The learner did not answer a question.' : 'Address the mistaken assumption at the relevant step, if applicable.'}
-- "note": a trailing comment up to 40 characters (e.g. "foo = ƒ foo()" or "→ microtask queue") or "".
-- "skipped": true if the line does nothing in this step.
-- "memory": full state after the step (up to 6 relevant variables). Show "value" as the console would, including quotes for strings and "ƒ foo()" for functions. Use "uninitialized" for TDZ and set "changed" when the value changes. For event loop examples, queue entries such as "microtasks" can use kind "other".
-- "output": cumulative console output after the step, exactly as printed. The final result must match ${learning ? 'execution of the example. Leave output empty when the code prints nothing' : 'the correct answer'}.
-- "headline": one short sentence about the key idea, at most 120 characters.
-- "mistake": 1–2 sentences about ${learning ? 'the crucial behavior and a common mistake' : correct ? 'the key to answering correctly' : 'the exact point where the reasoning went wrong'}.
-- "takeaway": one rule to remember, in one sentence.`,
+\`\`\``,
   }
 }
 

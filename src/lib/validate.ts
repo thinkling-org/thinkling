@@ -28,7 +28,7 @@ interface VerificationAdapter<Patch extends Partial<Exercise>> {
 }
 
 export async function verifyExercise(exercise: Exercise, planLanguage?: string, { onStage }: { onStage?: Stage } = {}): Promise<Verification> {
-  if (exercise.runtime === 'docker') return verifyDocker(exercise, String(planLanguage || exercise.codeLanguage).toLowerCase(), onStage)
+  if (exercise.runtime === 'docker') return verifyDocker(exercise, exercise.environment || String(planLanguage || exercise.codeLanguage).toLowerCase(), onStage)
   if (exercise.runtime === 'review') return { status: 'review-only' }
   const language = String(exercise.codeLanguage || planLanguage || 'javascript').toLowerCase()
   if (!RUNNABLE.includes(language)) return { status: 'review-only' }

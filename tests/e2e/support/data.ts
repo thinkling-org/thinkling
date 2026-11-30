@@ -67,6 +67,12 @@ export function card(id: string, due = Date.now() - 60_000) {
 }
 
 export const responses = {
+  understand: { data: {
+    level: 'Junior', goal: 'Practise return values', domain: 'programming',
+    technologies: [{ name: 'JavaScript', status: 'refresh' }],
+    topics: [{ name: 'Function return values', status: 'basics' }],
+    formats: [], askDeadline: false, missing: '', ready: true,
+  } },
   plan: { data: plan }, refinePlan: { data: { ...plan, title: 'Revised JavaScript foundations' } }, lesson: { data: lesson },
   gradeOpen: { data: { score: 10, verdict: 'correct', headline: 'The mechanism is clear.', points: [{ kind: 'good', text: 'You identified the returned value.' }] } },
   reviewCode: { data: { passed: true, score: 10, summary: 'The implementation meets the requirement.', issues: [] } },

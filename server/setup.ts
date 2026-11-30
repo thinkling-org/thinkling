@@ -197,7 +197,6 @@ const GET_DOCKER = /\b(ubuntu|debian|raspbian|fedora|centos|rhel|sles|rocky|alma
 const graphicalSudo = () => !isWin && !isMac && which('pkexec') && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
 
 function dockerHelp(probe) {
-  const user = os.userInfo().username
   if (isWin) {
     return {
       autoInstall: !!which('winget'),
@@ -217,6 +216,7 @@ function dockerHelp(probe) {
       link: 'https://docs.docker.com/desktop/setup/install/mac-install/',
     }
   }
+  const user = os.userInfo().username
   const distro = linuxDistro()
   const arch = /\b(arch|manjaro|endeavouros)\b/.test(`${distro.id} ${distro.like}`)
   const supported = GET_DOCKER.test(`${distro.id} ${distro.like}`)

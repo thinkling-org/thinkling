@@ -18,7 +18,7 @@ const maskId = `logo-mask-${useId()}`
           <rect x="67" y="50" width="13" height="22" rx="6.5" fill="#000" />
         </mask>
       </defs>
-      <rect width="120" height="120" fill="#7C5CFF" :mask="`url(#${maskId})`" />
+      <rect width="120" height="120" fill="#19C2A4" :mask="`url(#${maskId})`" />
     </svg>
     <span class="wordmark"><span class="think">think</span><span class="ling">ling</span></span>
   </RouterLink>

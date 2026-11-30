@@ -35,5 +35,5 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .more-toggle:hover, .more[open] .more-toggle { background: var(--surface); color: var(--text); }
 .more-panel { position: absolute; bottom: calc(100% + 14px); right: 0; z-index: 1; width: max-content; min-width: 200px; max-width: min(280px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 32px #0005; }
 .more-panel button { display: block; width: 100%; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
-.more-panel button:hover { background: var(--purple-soft); color: var(--purple-light); }
+.more-panel button:hover { background: var(--mint-soft); color: var(--mint-light); }
 </style>

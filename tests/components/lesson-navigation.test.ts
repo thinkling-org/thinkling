@@ -9,6 +9,7 @@ import LessonView from '../../src/views/LessonView.vue'
 import ExerciseFooter from '../../src/components/exercises/ExerciseFooter.vue'
 import { useApp } from '../../src/stores/app.ts'
 import { configureLocale } from '../../src/lib/i18n.ts'
+import { getJSON } from '../../src/lib/api.ts'
 import type { Exercise } from '../../src/domain.ts'
 
 const { grade } = vi.hoisted(() => ({ grade: vi.fn() }))
@@ -27,6 +28,7 @@ beforeEach(() => {
   app = useApp(pinia)
   configureLocale(() => 'en')
   grade.mockReset()
+  vi.mocked(getJSON).mockReset()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   app.plan = {
@@ -44,11 +46,17 @@ beforeEach(() => {
   ]
   app.lessons.lesson = { intro: { summary: 'Learn Go commands' }, exercises, flashcards: [], generatedAt: Date.now(), format: 3 }
   vi.spyOn(app, 'ensureLesson').mockResolvedValue(app.lessons.lesson)
+  // Docker is running unless a test says otherwise, so the lesson opens without the Docker prompt.
+  vi.spyOn(app, 'refreshStatus').mockImplementation(async () => {
+    app.docker = { available: true, envs: { go: 'Go 1.23' } }
+  })
 })
 
 afterEach(() => {
   disposePinia(pinia)
   configureLocale(() => 'en')
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
   else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
@@ -161,5 +169,61 @@ describe('lesson back navigation', () => {
     await click(wrapper, 'Go back')
     expect(wrapper.text()).toContain('First line')
     expect(wrapper.get('.count').text()).toBe('1 / 4')
+  })
+})
+
+describe('Docker prompt when a lesson opens', () => {
+  const setupStatus = (autoStart: boolean) => ({ platform: 'win32', docker: { running: false, installed: true, help: { autoStart } }, providers: {}, dictation: {}, sandbox: null, jobs: {} })
+
+  it('opens the lesson automatically when Docker responds, even while other setup jobs are running', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.mocked(app.refreshStatus).mockImplementation(async () => { app.docker = { available: false } })
+    const ready = { available: true, envs: { go: 'Go 1.23' } }
+    const probe = vi.fn()
+      .mockResolvedValueOnce({ available: false })
+      .mockRejectedValueOnce(new Error('Docker is starting'))
+      .mockResolvedValue(ready)
+    const jobs = {
+      'docker-start': { status: 'done', log: ['Done'] },
+      dictation: { status: 'running', log: [] },
+    }
+    vi.mocked(getJSON).mockImplementation(async (url) => {
+      if (url === '/api/sandbox/status') return probe()
+      if (url === '/api/setup/jobs') return jobs
+      return setupStatus(true)
+    })
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/setup/jobs/docker-start') return Response.json({ kind: 'docker-start', status: 'running', log: ['Starting Docker'] })
+      return Response.json({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await openLesson(); await flushPromises()
+    expect(app.ensureLesson).not.toHaveBeenCalled()
+    expect(wrapper.get('.docker-prompt h1').text()).toBe('Start Docker')
+    expect(wrapper.text()).toContain('Without it, Claude only reads your code and grades it.')
+
+    await wrapper.findAll('.docker-prompt button').find((b) => b.text() === 'Start Docker').trigger('click'); await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/setup/jobs/docker-start', expect.objectContaining({ method: 'POST' }))
+    expect(wrapper.text()).toContain('Starting Docker… This can take up to 2 minutes.')
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(app.ensureLesson).not.toHaveBeenCalled()
+    expect(wrapper.find('.docker-prompt').exists()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(app.docker).toEqual(ready)
+    expect(app.ensureLesson).toHaveBeenCalledExactlyOnceWith('lesson')
+    expect(wrapper.find('.docker-prompt').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(probe).toHaveBeenCalledTimes(3)
+  })
+
+  it('lets the learner continue without Docker', async () => {
+    vi.mocked(app.refreshStatus).mockImplementation(async () => { app.docker = { available: false } })
+    vi.mocked(getJSON).mockImplementation(async (url) => url === '/api/sandbox/status' ? { available: false } : setupStatus(false))
+    const wrapper = await openLesson(); await flushPromises()
+    expect(wrapper.text()).toContain('The lesson will open automatically when Docker is ready.')
+    await wrapper.findAll('.docker-prompt button').find((b) => b.text() === 'Continue without Docker').trigger('click'); await flushPromises()
+    expect(app.ensureLesson).toHaveBeenCalledWith('lesson')
   })
 })

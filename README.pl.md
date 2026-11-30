@@ -136,6 +136,8 @@ W **Ustawieniach** każdy dostawca ma własny wybór modelu i effortu (zapamięt
 
 ## Dyktowanie
 
+Zainstalujesz je w sekcji **Ustawienia → Dyktowanie**.
+
 W aktywnym polu tekstowym kliknij mikrofon lub użyj **Alt+Shift+M**. Drugie
 kliknięcie kończy nagrywanie i wstawia rozpoznany tekst w miejscu kursora.
 Thinkling przetwarza nagranie lokalnie przez Faster Whisper (model `small`, CPU int8).

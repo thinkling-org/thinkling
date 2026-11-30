@@ -57,36 +57,115 @@ async function render(component: any, path = '/start') {
 }
 const button = (wrapper: Awaited<ReturnType<typeof render>>['wrapper'], text: string) => wrapper.findAll('button').find((button) => button.text() === text)!
 
+const reading = {
+  level: 'Senior frontend', goal: 'Job interview', domain: 'programming',
+  technologies: [{ name: 'Vue', status: 'refresh' }, { name: 'TypeScript', status: 'basics' }],
+  topics: [{ name: 'closures', status: 'refresh' }, { name: 'event loop', status: 'refresh' }],
+  formats: ['interview questions'], askDeadline: true, missing: '', ready: true,
+}
+const ndjson = (data: unknown) => new Response(`${JSON.stringify({ type: 'done', data })}\n`)
+
 describe('new learning plan', () => {
-  it('requires a useful description, accepts preferences and submits a trimmed profile', async () => {
+  const understandCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/ai/understand')
+  const reply = (data: unknown) => vi.mocked(fetch).mockImplementation(async (url) => (
+    String(url) === '/api/ai/understand' ? (data instanceof Response ? data : ndjson(data)) : Response.json({ models: [] })
+  ))
+
+  it('checks the description only on request and sends the confirmed reading with the plan', async () => {
+    reply(reading)
     const { wrapper, router } = await render(StartView)
-    expect(button(wrapper, 'Generate plan').attributes('disabled')).toBeDefined()
-    await wrapper.get('textarea').setValue('  I want to practice JavaScript closures and async functions.  ')
+    expect(button(wrapper, 'Continue').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.next-step').text()).toContain('Next step: I will show how I understand your description.')
+    await wrapper.get('textarea').setValue('  Senior Vue developer. Before interviews I want to review closures and the event loop. Weak in TypeScript.  ')
     await button(wrapper, '45 min').trigger('click')
     await button(wrapper, 'Balanced').trigger('click')
+    // Typing never calls the model; each reading costs tokens.
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(understandCalls()).toHaveLength(0)
+    await button(wrapper, 'Continue').trigger('click'); await flushPromises()
+    expect(understandCalls()).toHaveLength(1)
+    expect(JSON.parse(String(understandCalls()[0][1].body))).toMatchObject({ minutesPerDay: 45, style: 'balanced', effort: 'low' })
+    expect(wrapper.get('.reading').text()).toContain('Senior frontend')
+
+    // The learner corrects the reading: skip TypeScript, drop interview questions, answer the deadline.
+    const typescript = () => wrapper.findAll('.pill').find((pill) => pill.text().startsWith('TypeScript'))
+    expect(typescript().text()).toBe('TypeScriptfrom basics')
+    await typescript().trigger('click')
+    expect(typescript().text()).toBe('TypeScriptskip')
+    await wrapper.findAll('.pill').find((pill) => pill.text().startsWith('interview questions')).trigger('click')
+    await button(wrapper, 'In 2 weeks').trigger('click')
+    expect(wrapper.get('.deadline-set').text()).toBe('Deadline: In 2 weeks')
+
     await button(wrapper, 'Generate plan').trigger('click')
     await flushPromises()
-    expect(app.generatePlan).toHaveBeenCalledExactlyOnceWith({ description: 'I want to practice JavaScript closures and async functions.', minutesPerDay: 45, style: 'balanced' })
+    expect(app.generatePlan).toHaveBeenCalledExactlyOnceWith({
+      description: 'Senior Vue developer. Before interviews I want to review closures and the event loop. Weak in TypeScript.',
+      minutesPerDay: 45,
+      style: 'balanced',
+      brief: {
+        level: 'Senior frontend', goal: 'Job interview',
+        technologies: [{ name: 'Vue', status: 'refresh' }, { name: 'TypeScript', status: 'skip' }],
+        topics: reading.topics,
+        formats: [{ label: 'interview questions', on: false }],
+        deadlineWeeks: 2,
+      },
+    })
     expect(router.currentRoute.value.path).toBe('/plan')
   })
 
-  it('uses a template and prevents duplicate submissions while generation is running', async () => {
+  it('asks for a new check after an edit and offers a plan without checking when the check fails', async () => {
+    reply({ ...reading, ready: false, missing: 'Which topics?' })
     const { wrapper } = await render(StartView)
-    await wrapper.get('.tpl').trigger('click')
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('senior frontend')
+    await wrapper.get('textarea').setValue('I want to get better at programming in my daily work.')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true }); await flushPromises()
+    expect(wrapper.get('.missing').text()).toBe('Which topics?')
+    expect(button(wrapper, 'Generate plan').attributes('disabled')).toBeDefined()
+    expect(button(wrapper, 'Generate without checking').attributes('disabled')).toBeUndefined()
+
+    reply(Response.json({ error: 'CLI crashed' }, { status: 500 }))
+    await wrapper.get('textarea').setValue('I want to get better at programming in my daily work with closures.')
+    expect(wrapper.get('.reading-body').classes()).toContain('updating')
+    expect(wrapper.text()).toContain('The description changed. Click Continue and I will read it again.')
+    await button(wrapper, 'Continue').trigger('click'); await flushPromises()
+    expect(wrapper.get('.problem').text()).toContain('CLI crashed')
+    await button(wrapper, 'Generate without checking').trigger('click')
+    expect(app.generatePlan).toHaveBeenCalledWith(expect.not.objectContaining({ brief: expect.anything() }))
+  })
+
+  it('generates a plan from a confirmed goal even when no topics or technologies were identified', async () => {
+    reply({ ...reading, technologies: [], topics: [] })
+    const { wrapper } = await render(StartView)
+    await wrapper.get('textarea').setValue('I want to prepare for a job interview.')
+    await button(wrapper, 'Continue').trigger('click'); await flushPromises()
+    await button(wrapper, 'Generate plan').trigger('click'); await flushPromises()
+    expect(app.generatePlan).toHaveBeenCalledWith(expect.objectContaining({
+      brief: expect.objectContaining({ goal: 'Job interview', topics: [], technologies: [] }),
+    }))
+  })
+
+  it('fills a template with placeholders and prevents duplicate submissions while generation is running', async () => {
+    const { wrapper } = await render(StartView)
+    await button(wrapper, 'Interview preparation').trigger('click')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toContain('[technologies]')
+    expect(button(wrapper, 'Interview preparation').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('Fill in the parts in [brackets]')
     app.gen.status = 'running'
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(understandCalls()).toHaveLength(0)
     expect(app.generatePlan).not.toHaveBeenCalled()
   })
 
-  it('restores the existing profile and explains replacement and unavailable providers', async () => {
+  it('restores the existing profile without checking it and explains replacement and unavailable providers', async () => {
     app.plan = plan()
-    app.profile = { description: 'Existing learning goal description', minutesPerDay: 60, style: 'theory' }
+    app.profile = { description: 'Existing learning goal description that is long enough', minutesPerDay: 60, style: 'theory' }
     app.status = { providers: { claude: { available: false } } } as any
     const { wrapper } = await render(StartView)
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe(app.profile.description)
-    expect(wrapper.get('.warn').text()).toContain('JavaScript foundations')
+    expect(understandCalls()).toHaveLength(0)
+    expect(wrapper.get('.note').text()).toContain('JavaScript foundations')
+    expect(wrapper.get('.my-plan').attributes('href')).toBe('/path')
     expect(wrapper.text()).toContain('CLI not found')
+    expect(button(wrapper, 'Continue').attributes('disabled')).toBeDefined()
     expect(button(wrapper, '60+ min').attributes('aria-checked')).toBe('true')
   })
 })
@@ -239,6 +318,41 @@ describe('settings and playground', () => {
     await button(wrapper, 'Setup wizard').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/setup')
+  })
+
+  it('installs dictation directly in Settings without waiting for unrelated setup jobs', async () => {
+    let installed = false
+    const pendingJob = { status: 'running', log: ['Installing Faster Whisper'] }
+    const otherJob = { status: 'running', log: ['Building a sandbox image'] }
+    const fetchMock = vi.mocked(fetch).mockImplementation(async (path) => {
+      if (path === '/api/setup/status') {
+        return Response.json({
+          dictation: { installed, python: '3.12', pythonTested: true, downloadMB: 560 },
+          jobs: { sandbox: otherJob },
+        })
+      }
+      if (path === '/api/setup/jobs/dictation') return Response.json(pendingJob)
+      if (path === '/api/setup/jobs') {
+        installed = true
+        return Response.json({ sandbox: otherJob, dictation: { status: 'done', log: ['Done'] } })
+      }
+      return Response.json({ models: [] })
+    })
+
+    const { wrapper, router } = await render(SettingsView, '/settings')
+    const section = wrapper.get('section[aria-labelledby="dictation-settings-label"]')
+    expect(section.text()).toContain('Not installed')
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/setup/jobs/dictation', expect.anything())
+    await button(wrapper, 'Install dictation').trigger('click')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/setup/jobs/dictation', expect.objectContaining({ method: 'POST' }))
+    expect(section.text()).toContain('Installing Faster Whisper')
+    expect(button(wrapper, 'Installing…').attributes('disabled')).toBeDefined()
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(section.text()).toContain('Dictation ready')
+    expect(app.refreshStatus).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/settings')
   })
 
   it('uses the plan language and switches sandbox starters', async () => {

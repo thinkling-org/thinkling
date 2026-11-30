@@ -241,7 +241,7 @@ td {
   font-weight: 700;
 }
 tr.current td {
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text);
 }
 tr.current td:first-child {
@@ -254,7 +254,7 @@ tr.current td:last-child {
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
   font-weight: 700;
 }

@@ -33,7 +33,7 @@ const rows = computed(() => {
 <template>
   <div v-if="diagnosis" class="diagnosis" :class="{ near: diagnosis.nearMiss }" role="status">
     <div class="speaker">
-      <svg class="mascot" aria-hidden="true" width="34" height="34" viewBox="0 0 64 64"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#7C5CFF" /><polygon points="32,4 56,18 32,30 8,18" fill="#A08BFF" /><ellipse cx="23" cy="36" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="41" cy="36" rx="6.5" ry="7.5" fill="#fff" /><circle cx="21" cy="37" r="3.4" fill="#15181B" /><circle cx="39" cy="37" r="3.4" fill="#15181B" /></svg>
+      <svg class="mascot" aria-hidden="true" width="34" height="34" viewBox="0 0 64 64"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#19C2A4" /><polygon points="32,4 56,18 32,30 8,18" fill="#6FE0CA" /><ellipse cx="23" cy="36" rx="6.5" ry="7.5" fill="#fff" /><ellipse cx="41" cy="36" rx="6.5" ry="7.5" fill="#fff" /><circle cx="21" cy="37" r="3.4" fill="#15181B" /><circle cx="39" cy="37" r="3.4" fill="#15181B" /></svg>
       <div class="bubble">
         <strong>{{ diagnosis.headline }}</strong>
         <span>{{ diagnosis.message }}</span>
@@ -75,7 +75,7 @@ const rows = computed(() => {
 }
 .mascot {
   flex: none;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--purple) 55%, transparent));
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--mint) 55%, transparent));
 }
 .bubble {
   display: grid;

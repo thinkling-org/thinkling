@@ -94,4 +94,6 @@ export interface BlockModule<Data = any> {
 /** A registered block: data half, code half and the block's translations. */
 export interface BlockDefinition<Data = any> extends BlockSpec, BlockModule<Data> {
   locales?: MessageCatalogs
+  /** Renderer layout for built-in lesson visualizations. */
+  lessonLayout?: 'wide'
 }

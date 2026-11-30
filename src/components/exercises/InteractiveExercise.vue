@@ -75,7 +75,7 @@ watch(() => missing.value || invalid.value, (unusable) => {
   gap: 22px;
 }
 .kind {
-  color: var(--purple-link);
+  color: var(--mint-link);
 }
 .q {
   font-size: clamp(24px, 3.2vw, 32px);

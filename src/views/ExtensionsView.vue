@@ -218,8 +218,8 @@ h3 {
   font-weight: 700;
 }
 .drop.dragging {
-  border-color: var(--purple);
-  background: var(--purple-soft);
+  border-color: var(--mint);
+  background: var(--mint-soft);
 }
 .confirm {
   padding: 18px;
@@ -293,7 +293,7 @@ h3 {
 .switch input {
   width: 18px;
   height: 18px;
-  accent-color: var(--purple);
+  accent-color: var(--mint);
 }
 .detail {
   margin: 0;

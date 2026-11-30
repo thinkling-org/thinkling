@@ -4,14 +4,16 @@ import { t } from './locale.ts'
 // with no network access and limits on memory, CPU and process count.
 import { initialDocker, findWorkingDocker } from './docker-connect.ts'
 import tar from 'tar-stream'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { dataDirectory } from './data-directory.ts'
+import { THINKLING_BACKEND_PY, THINKLING_PY } from './ml-helpers.ts'
+import { readRunArtifacts } from './run-artifacts.ts'
 import type { WebSocket } from 'ws'
-import type { WorkspaceFile } from '../src/domain.ts'
+import type { RunArtifacts, WorkspaceFile } from '../src/domain.ts'
 
 const DATA_DIR = path.resolve(dataDirectory())
 const WS_ROOT = path.join(DATA_DIR, 'workspaces')
@@ -64,6 +66,12 @@ interface SandboxEnvironment {
   image: string
   dockerfile: string
   testExample: string
+  /** Extra files in the build context, by path. */
+  context?: Record<string, string>
+  /** Container memory limit. Default 1024. */
+  memoryMb?: number
+  /** Command prefix for running a workspace script with captured artifacts. */
+  scriptCommand?: string
 }
 
 type Progress = (message: string) => void
@@ -140,6 +148,24 @@ export const ENVS: Record<string, SandboxEnvironment> = {
 }
 ENVS.c = ENVS.cpp
 
+// Machine learning: the scientific Python stack on Debian (wheels need glibc), about 1 GB.
+// Built on the first ML lesson, while the build still has network access; containers have none.
+// The thinkling helper and matplotlib backend feed the IDE's Charts, Training and Data tabs.
+ENVS['python-ml'] = {
+  label: 'Python 3.12 · scikit-learn 1.5',
+  image: 'codenoms/python-ml:2',
+  dockerfile: `FROM python:3.12-slim
+RUN pip install --no-cache-dir numpy==2.1.3 pandas==2.2.3 scikit-learn==1.5.2 matplotlib==3.9.2
+COPY thinkling/ /opt/thinkling/
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/opt/thinkling MPLBACKEND=module://thinkling_backend MPLCONFIGDIR=/opt/thinkling/mpl OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+RUN mkdir -p /opt/thinkling/mpl && python -c "import matplotlib.pyplot, sklearn, pandas" && chmod -R a+rwX /opt/thinkling/mpl
+${COMMON}`,
+  context: { 'thinkling/thinkling.py': THINKLING_PY, 'thinkling/thinkling_backend.py': THINKLING_BACKEND_PY },
+  memoryMb: 2048,
+  scriptCommand: 'python --',
+  testExample: 'python tests/run.py',
+}
+
 export function envFor(lang: string) {
   return ENVS[String(lang || '').toLowerCase()] || null
 }
@@ -184,6 +210,7 @@ export function ensureImage(lang: string, onProgress?: Progress): Promise<Sandbo
     onProgress?.(t('Building {0} (one-time setup)…', [env.label]))
     const pack = tar.pack()
     pack.entry({ name: 'Dockerfile' }, env.dockerfile)
+    for (const [name, content] of Object.entries(env.context || {})) pack.entry({ name }, content)
     pack.finalize()
     // tar-stream uses streamx, which provides the pipe interface Dockerode consumes.
     const stream = await docker.buildImage(pack as unknown as NodeJS.ReadableStream, {
@@ -260,6 +287,8 @@ export function seedWorkspace(wsId: string, files: WorkspaceFile[], { lang, rese
 }
 
 const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', 'target', '__pycache__', 'obj', 'bin', '.idea', '.vscode'])
+/** Output left by manually running scripts in the terminal. */
+const TERMINAL_ARTIFACTS_DIR = '.thinkling'
 
 export function listFiles(wsId) {
   const base = wsDir(wsId)
@@ -273,6 +302,7 @@ export function listFiles(wsId) {
       return
     }
     for (const e of entries) {
+      if (dir === base && e.name === TERMINAL_ARTIFACTS_DIR) continue
       const full = path.join(dir, e.name)
       const rel = path.relative(base, full).split(path.sep).join('/')
       if (e.isDirectory()) {
@@ -366,8 +396,8 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
     HostConfig: {
       Mounts: [{ Type: 'bind', Source: wsDir(wsId), Target: '/workspace' }],
       NetworkMode: 'none',
-      Memory: 1024 * 1024 * 1024,
-      MemorySwap: 1024 * 1024 * 1024,
+      Memory: (env.memoryMb || 1024) * 1024 * 1024,
+      MemorySwap: (env.memoryMb || 1024) * 1024 * 1024,
       NanoCpus: 2_000_000_000,
       PidsLimit: 512,
       CapDrop: ['ALL'],
@@ -380,14 +410,34 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
 }
 
 /** Run a command without a TTY, with a timeout. */
-export async function execIn(wsId: string, lang: string, cmd: string, { timeoutSec = 60, onProgress }: { timeoutSec?: number; onProgress?: Progress } = {}) {
+export async function execIn(wsId: string, lang: string, cmd: string, {
+  timeoutSec = 60, onProgress, artifacts = false,
+}: { timeoutSec?: number; onProgress?: Progress; artifacts?: boolean } = {}): Promise<{
+  exitCode: number; output: string; timedOut: boolean; artifacts?: RunArtifacts
+}> {
   const c = await ensureContainer(wsId, lang, onProgress)
+  if (!artifacts || !envFor(lang)?.scriptCommand) return execute(c, cmd, timeoutSec)
+
+  const directory = `thinkling-run-${randomUUID()}`
+  const outputPath = `/tmp/${directory}`
+  try {
+    const result = await execute(c, cmd, timeoutSec, [`THINKLING_OUT=${outputPath}`])
+    const archive = await c.getArchive({ path: outputPath }).catch(() => null)
+    const collected = archive ? await readRunArtifacts(archive, directory) : { figures: [], tables: [], metrics: {}, training: [] }
+    return { ...result, artifacts: collected }
+  } finally {
+    await execute(c, `rm -rf -- ${outputPath}`, 5).catch(() => {})
+  }
+}
+
+async function execute(c: Awaited<ReturnType<typeof ensureContainer>>, cmd: string, timeoutSec: number, env?: string[]) {
   const exec = await c.exec({
     Cmd: ['timeout', '-s', 'KILL', String(timeoutSec), 'bash', '-c', cmd],
     AttachStdout: true,
     AttachStderr: true,
     WorkingDir: '/workspace',
     Tty: false,
+    ...(env && { Env: env }),
   })
   const stream = await exec.start({ hijack: true, stdin: false })
   let output = ''

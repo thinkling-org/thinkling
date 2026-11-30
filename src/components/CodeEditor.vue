@@ -257,7 +257,7 @@ function applyFix(issue, idx) {
   white-space: normal;
 }
 .dl-zone-text code {
-  color: #c4b5ff;
+  color: #7ee8d4;
 }
 .dl-zone-actions {
   display: flex;
@@ -272,9 +272,9 @@ function applyFix(issue, idx) {
   cursor: pointer;
 }
 .dl-zone-apply {
-  background: #261f45;
-  color: #d3c9ff;
-  border: 2px solid #7c5cff;
+  background: #10302b;
+  color: #a8f0e2;
+  border: 2px solid #19c2a4;
   font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
   max-width: 100%;
   overflow: hidden;

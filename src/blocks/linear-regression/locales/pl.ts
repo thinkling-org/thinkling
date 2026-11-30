@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "Pokaż kwadraty błędów",
+  "Mean absolute error": "Średni błąd bezwzględny",
+  "Points": "Punkty",
+  "Reset line": "Zresetuj prostą",
   "Fit a line to the data": "Dopasowanie prostej do danych",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "Wykres dopasowania. Oś pozioma: {0}. Oś pionowa: {1}.",
   "Legend": "Legenda",

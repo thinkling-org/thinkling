@@ -7,8 +7,8 @@ defineProps<{ title?: string; message: string }>()
 <template>
   <div class="code-tutor">
     <svg aria-hidden="true" width="60" height="60" viewBox="0 0 64 64" class="mascot">
-      <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#7C5CFF" />
-      <polygon points="32,4 56,18 32,30 8,18" fill="#A08BFF" />
+      <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#19C2A4" />
+      <polygon points="32,4 56,18 32,30 8,18" fill="#6FE0CA" />
       <ellipse cx="23" cy="36" rx="6.5" ry="7.5" fill="#fff" />
       <ellipse cx="41" cy="36" rx="6.5" ry="7.5" fill="#fff" />
       <circle cx="21" cy="37" r="3.4" fill="#15181B" />
@@ -30,7 +30,7 @@ defineProps<{ title?: string; message: string }>()
 }
 .mascot {
   flex: none;
-  filter: drop-shadow(0 0 16px rgba(124, 92, 255, 0.7));
+  filter: drop-shadow(0 0 16px rgba(25, 194, 164, 0.6));
   animation: tutor-float 2.6s ease-in-out infinite;
 }
 @keyframes tutor-float {
@@ -68,7 +68,7 @@ defineProps<{ title?: string; message: string }>()
   font-weight: 900;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--purple-dark);
+  color: var(--mint-dark);
 }
 .say {
   position: relative;

@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "오차 제곱 표시",
+  "Mean absolute error": "평균 절대 오차",
+  "Points": "데이터 점",
+  "Reset line": "직선 초기화",
   "Fit a line to the data": "데이터에 직선 맞추기",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "적합 그래프. 가로축: {0}. 세로축: {1}.",
   "Legend": "범례",

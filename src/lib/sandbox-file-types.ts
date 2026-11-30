@@ -6,7 +6,7 @@ const LANGUAGES = {
 }
 const BADGES = {
   php: 'PHP', py: 'PY', js: 'JS', ts: 'TS', cpp: 'C++', hpp: 'C++', c: 'C', go: 'GO',
-  rs: 'RS', java: 'JV', cs: 'C#', rb: 'RB', md: 'MD', json: '{}', sh: '$', sql: 'SQL',
+  rs: 'RS', java: 'JV', cs: 'C#', rb: 'RB', md: 'MD', json: '{}', sh: '$', sql: 'SQL', csv: 'CSV',
 }
 
 function extension(path) {

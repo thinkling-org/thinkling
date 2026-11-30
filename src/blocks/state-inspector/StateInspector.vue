@@ -145,8 +145,8 @@ const hint = { stack: t('top = active'), queue: t('first in, first out'), list: 
   animation: enter 0.25s ease-out;
 }
 .item.on {
-  border-color: var(--purple);
-  background: var(--purple-soft);
+  border-color: var(--mint);
+  background: var(--mint-soft);
 }
 .item-label {
   font-family: var(--mono);
@@ -164,7 +164,7 @@ const hint = { stack: t('top = active'), queue: t('first in, first out'), list: 
   gap: 10px;
   margin: 0;
   padding: 12px 14px;
-  border: 2px solid var(--purple);
+  border: 2px solid var(--mint);
   border-radius: 14px;
   background: var(--bg-deep);
 }
@@ -186,7 +186,7 @@ dd {
 .note {
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--purple-soft);
+  background: var(--mint-soft);
   color: var(--text-2);
   font-weight: 700;
 }

@@ -6,11 +6,49 @@ export type ExerciseType = 'learn' | 'choice' | 'open' | 'code' | 'interactive'
 export type ExerciseStage = 'learn' | 'practice' | 'check' | 'challenge'
 export type Runtime = 'browser' | 'docker' | 'review'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
+/** Subject area of a plan. It picks the sandbox image and the lesson rules; plans made before domains count as programming. */
+export type PlanDomain = 'programming' | 'machine-learning'
 
 export interface Profile {
   description: string
   minutesPerDay: number
   style: LearningStyle
+  /** How the learner confirmed Claude's reading of the description before the plan was made. */
+  brief?: PlanBrief
+}
+
+/** refresh: review something known; basics: learn from the ground up; skip: leave it out of the plan. */
+export type BriefStatus = 'refresh' | 'basics' | 'skip'
+
+export interface BriefItem {
+  name: string
+  status: BriefStatus
+}
+
+/** Claude's reading of a plan description (the "understand" task), before the learner corrects it. */
+export interface PlanUnderstanding {
+  level: string
+  goal: string
+  domain: PlanDomain
+  technologies: BriefItem[]
+  topics: BriefItem[]
+  formats: string[]
+  /** The goal has a date that matters (an interview, an exam) but the description gives none. */
+  askDeadline: boolean
+  /** What to add for a better plan; empty when the description is enough. */
+  missing: string
+  ready: boolean
+}
+
+/** The reading after the learner's corrections, sent with the plan request. */
+export interface PlanBrief {
+  level: string
+  goal: string
+  technologies: BriefItem[]
+  topics: BriefItem[]
+  formats: { label: string; on: boolean }[]
+  /** Weeks until the deadline; null when there is none or the learner does not know. */
+  deadlineWeeks: number | null
 }
 
 export interface LessonDescription {
@@ -35,6 +73,8 @@ export interface PlanDescription {
   level: string
   levelSummary: string
   language: string
+  /** Missing in plans made before domains existed: programming. */
+  domain?: PlanDomain
   durationWeeks: number
   weakSpots: string[]
   modules: ModuleDescription[]
@@ -145,6 +185,8 @@ export interface Exercise {
   solutionFiles?: WorkspaceFile[]
   testCommand?: string
   runtime?: Runtime
+  /** Docker sandbox image key when it differs from the code language, e.g. "python-ml". */
+  environment?: string
   testsStatus?: string
   testsTotal?: number
   testsFixNote?: string
@@ -186,6 +228,20 @@ export interface TestRun {
   output?: string
   timedOut?: boolean
   exitCode?: number
+  /** What a machine learning run left behind (figures, logged metrics, shown tables). */
+  artifacts?: RunArtifacts
+}
+
+/** Output of the `thinkling` Python helper and captured matplotlib figures. */
+export interface RunArtifacts {
+  /** PNG figures as data URLs, in the order they were shown. */
+  figures: { name: string; src: string }[]
+  /** Rows logged during training with thinkling.log(...), e.g. { epoch, loss, val_loss }. */
+  training: Record<string, number>[]
+  /** Final scores reported with thinkling.report(...), e.g. { r2: 0.87 }. */
+  metrics: Record<string, number>
+  /** Tables shown with thinkling.show(df): CSV text with a header row. */
+  tables: { name: string; csv: string }[]
 }
 
 export type Verdict = 'correct' | 'almost' | 'wrong'
@@ -243,6 +299,7 @@ export interface LessonContent {
 export interface CachedLesson extends LessonContent {
   generatedAt: number
   format: number
+  runtime?: Runtime
 }
 
 export interface ProviderPreference {

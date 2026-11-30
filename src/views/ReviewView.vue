@@ -63,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <UiTag tone="red">{{ t('Again:') }} {{ stats.again }}</UiTag>
         <UiTag tone="yellow">{{ t('Hard:') }} {{ stats.hard }}</UiTag>
         <UiTag tone="green">{{ t('Good:') }} {{ stats.good }}</UiTag>
-        <UiTag tone="purple">{{ t('Easy:') }} {{ stats.easy }}</UiTag>
+        <UiTag tone="accent">{{ t('Easy:') }} {{ stats.easy }}</UiTag>
       </div>
       <UiButton variant="primary" size="lg" to="/path" style="margin-top: 16px">{{ t('Continue') }}</UiButton>
     </main>
@@ -71,7 +71,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <main v-else-if="card" class="stage">
       <div class="inner">
         <div class="meta">
-          <UiTag v-if="card.source" tone="purple">{{ card.source }}</UiTag>
+          <UiTag v-if="card.source" tone="accent">{{ card.source }}</UiTag>
           <span v-if="card.lapses" class="muted small">{{ t('mistakes:') }} {{ card.lapses }}</span>
         </div>
         <div class="stack">

@@ -124,7 +124,10 @@ defineExpose({ runAll, showReview })
       </UiTabs>
       <div class="pbody">
         <template v-if="panel === 'tests'">
-          <span v-if="!runnable" class="muted">{{ t('Tests in {0} are checked by {1} during review without running them.', [languageLabel, providerName]) }}</span>
+          <template v-if="!runnable">
+            <span class="muted">{{ t('Tests in {0} are checked by {1} during review without running them.', [languageLabel, providerName]) }}</span>
+            <span v-if="exercise.runtime === 'review'" class="muted">{{ t('This lesson was made without Docker. Start Docker, and new lessons will run real tests.') }}</span>
+          </template>
           <span v-else-if="running" class="muted">{{ t('Running…') }}</span>
           <span v-else-if="!run" class="muted">{{ t('Click “Run tests” or go straight to “Check with {0}”.', [providerName]) }}</span>
           <template v-else>

@@ -31,6 +31,13 @@ interface AIRequest {
 interface AIResponse {
   data: unknown
   text: string
+  usage?: {
+    inputTokens: number
+    outputTokens: number
+    cachedInputTokens?: number
+    cacheWriteTokens?: number
+    reasoningTokens?: number
+  }
 }
 
 type ProviderRun = AIRequest & { cmd: ProviderCommand; timeoutMs: number }
@@ -381,6 +388,27 @@ function tryParseJson(text) {
   return null
 }
 
+function readUsage(provider: ProviderId, value: unknown): AIResponse['usage'] {
+  if (!value || typeof value !== 'object') return
+  const raw = value as Record<string, unknown>
+  const count = (key: string) => {
+    const tokens = raw[key]
+    return typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : undefined
+  }
+  const input = count('input_tokens')
+  const output = count('output_tokens')
+  if (input === undefined || output === undefined) return
+  if (provider === 'claude') {
+    const cachedInputTokens = count('cache_read_input_tokens')
+    const cacheWriteTokens = count('cache_creation_input_tokens')
+    return { inputTokens: input + (cachedInputTokens ?? 0) + (cacheWriteTokens ?? 0), outputTokens: output, cachedInputTokens, cacheWriteTokens }
+  }
+  return {
+    inputTokens: input, outputTokens: output,
+    cachedInputTokens: count('cached_input_tokens'), reasoningTokens: count('reasoning_output_tokens'),
+  }
+}
+
 function runClaude({ cmd, model, effort, system, prompt, schema, onProgress, signal, timeoutMs }: ProviderRun): Promise<AIResponse> {
   return new Promise((resolve, reject) => {
     const args = [
@@ -462,7 +490,7 @@ function runClaude({ cmd, model, effort, system, prompt, schema, onProgress, sig
       const resultText = typeof final.result === 'string' ? final.result : text
       const data = schema ? final.structured_output ?? tryParseJson(resultText) : resultText
       if (schema && !data) return reject(new Error(t('The model did not return valid JSON')))
-      resolve({ data, text: resultText })
+      resolve({ data, text: resultText, usage: readUsage('claude', final.usage) })
     })
     child.stdin.end(prompt)
   })
@@ -473,7 +501,7 @@ function runCodex({ cmd, model, effort, system, prompt, schema, onProgress, sign
     const id = crypto.randomUUID()
     const outFile = path.join(WORK_DIR, `codex-${id}.txt`)
     const schemaFile = path.join(WORK_DIR, `schema-${id}.json`)
-    const args = ['exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '-o', outFile]
+    const args = ['exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '--json', '-o', outFile]
     if (schema) {
       fs.writeFileSync(schemaFile, JSON.stringify(schema))
       args.push('--output-schema', schemaFile)
@@ -491,16 +519,27 @@ function runCodex({ cmd, model, effort, system, prompt, schema, onProgress, sign
     })
     let stderr = ''
     let chars = 0
+    let buf = ''
+    let usage: AIResponse['usage']
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (d) => {
-      chars += d.length
-      onProgress?.({ chars, partial: '' })
+      buf += d
+      let nl: number
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl)
+        buf = buf.slice(nl + 1)
+        let event
+        try { event = JSON.parse(line) } catch { continue }
+        if (event?.type === 'turn.completed') usage = readUsage('codex', event.usage)
+        if (event?.type === 'item.completed' && typeof event.item?.text === 'string') {
+          chars += event.item.text.length
+          onProgress?.({ chars, partial: '' })
+        }
+      }
     })
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (d) => {
       stderr += d
-      chars += d.length
-      onProgress?.({ chars, partial: '' })
     })
     const cleanup = () => {
       for (const f of [outFile, schemaFile]) fs.rm(f, { force: true }, () => {})
@@ -520,7 +559,7 @@ function runCodex({ cmd, model, effort, system, prompt, schema, onProgress, sign
       if (!out.trim()) return reject(new Error(t('Codex CLI did not return a response (code {0}). {1}', [code, stderr.slice(-800)]).trim()))
       const data = schema ? tryParseJson(out) : out.trim()
       if (schema && !data) return reject(new Error(t('The model did not return valid JSON')))
-      resolve({ data, text: out })
+      resolve({ data, text: out, usage })
     })
     const full = [
       system ? `# System instructions\n${system}\n` : '',

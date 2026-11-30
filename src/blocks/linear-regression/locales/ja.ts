@@ -1,4 +1,8 @@
 export default {
+  "Show squared errors": "誤差の正方形を表示",
+  "Mean absolute error": "平均絶対誤差",
+  "Points": "点の数",
+  "Reset line": "直線をリセット",
   "Fit a line to the data": "データに直線を当てはめる",
   "Fit chart. Horizontal axis: {0}. Vertical axis: {1}.": "当てはめのグラフ。横軸：{0}。縦軸：{1}。",
   "Legend": "凡例",

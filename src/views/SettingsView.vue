@@ -4,21 +4,26 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.ts'
 import { useProviderSettings } from '../composables/useProviderSettings.ts'
+import { useSetupJobs } from '../composables/useSetupJobs.ts'
 import { AI_PROVIDERS, getAiProvider } from '../lib/ai-providers.ts'
 import ProviderConnectionTest from '../components/ProviderConnectionTest.vue'
 import AppShell from '../components/AppShell.vue'
 import ModelPicker from '../components/ModelPicker.vue'
 import LanguagePicker from '../components/LanguagePicker.vue'
 import DesktopUpdate from '../components/DesktopUpdate.vue'
+import DictationSetup from '../components/setup/DictationSetup.vue'
 import { play } from '../lib/sfx.ts'
 import { SOUND_PREVIEWS, playSoundPreview } from '../lib/sound-previews.ts'
-import { UiButton, UiChoiceGroup, UiInput, UiTag } from '../components/ui/index.ts'
+import { UiButton, UiCard, UiChoiceGroup, UiInput, UiSpinner, UiTag } from '../components/ui/index.ts'
 
 const app = useApp()
 const router = useRouter()
 
 const { chooseProvider, testConnection, testing, testResult } = useProviderSettings()
 const provider = computed(() => getAiProvider(app.settings.provider))
+const {
+  status: setupStatus, loading: checkingSetup, startError: setupError, recheck: recheckSetup, startJob, job,
+} = useSetupJobs('dictation')
 
 function setSound(on: boolean) {
   app.settings.sound = on
@@ -88,7 +93,7 @@ function resetAll() {
 
       <section class="sec">
         <h2>{{ t('Runtime') }}</h2>
-        <div class="card dk">
+        <UiCard class="settings-card">
           <div class="ph">
             <strong>Docker</strong>
             <UiTag :tone="app.docker?.available ? 'green' : 'red'">
@@ -102,7 +107,7 @@ function resetAll() {
             {{ app.docker.error || t('Docker isn\'t responding.') }} {{ t('Without Docker, these exercises are graded only by {0}.', [provider.shortName]) }}
           </span>
           <UiButton size="sm" style="align-self: flex-start" @click="app.refreshStatus()">{{ t('Check again') }}</UiButton>
-        </div>
+        </UiCard>
         <span id="js-runtime-label" class="label">JavaScript / TypeScript</span>
         <UiChoiceGroup
           :model-value="app.settings.jsRuntime === 'docker' ? 'docker' : 'browser'"
@@ -143,6 +148,29 @@ function resetAll() {
           <span class="label">{{ t('Preview:') }}</span>
           <UiButton v-for="sound in SOUND_PREVIEWS" :key="sound.id" size="sm" @click="playSoundPreview(sound.id)">{{ t(sound.label) }}</UiButton>
         </div>
+      </section>
+
+      <section class="sec" aria-labelledby="dictation-settings-label">
+        <h2 id="dictation-settings-label">{{ t('Dictation') }}</h2>
+        <UiCard class="settings-card">
+          <DictationSetup
+            v-if="setupStatus?.dictation"
+            :status="setupStatus.dictation"
+            :job="job('dictation')"
+            :install="() => startJob('dictation')"
+          >
+            <template #actions="{ installing }">
+              <UiButton v-if="!setupStatus.dictation.installed && !setupStatus.dictation.python" size="sm" :disabled="installing || checkingSetup" @click="recheckSetup">
+                {{ t('Check again') }}
+              </UiButton>
+            </template>
+          </DictationSetup>
+          <UiSpinner v-else-if="checkingSetup" size="sm" :label="t('Checking…')" />
+          <p v-if="setupError" role="alert" class="pd warn">{{ setupError }}</p>
+          <div v-if="!setupStatus?.dictation && !checkingSetup" class="row">
+            <UiButton size="sm" @click="recheckSetup">{{ t('Check again') }}</UiButton>
+          </div>
+        </UiCard>
       </section>
 
       <section class="sec">
@@ -208,8 +236,8 @@ h2 {
   min-width: 0;
 }
 .prov.on {
-  border-color: var(--purple);
-  background: var(--purple-soft);
+  border-color: var(--mint);
+  background: var(--mint-soft);
 }
 .ph {
   display: flex;
@@ -251,7 +279,7 @@ h2 {
   font-family: var(--mono);
   font-size: 13px;
 }
-.dk {
+.settings-card {
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -275,7 +303,7 @@ h2 {
 }
 .vol input {
   width: 160px;
-  accent-color: var(--purple);
+  accent-color: var(--mint);
 }
 @media (max-width: 760px) {
   .providers {
