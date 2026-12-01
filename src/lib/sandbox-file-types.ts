@@ -2,11 +2,11 @@ const LANGUAGES = {
   php: 'php', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', h: 'cpp', c: 'c', py: 'python',
   js: 'javascript', mjs: 'javascript', ts: 'typescript', java: 'java', cs: 'csharp', go: 'go',
   rs: 'rust', rb: 'ruby', md: 'markdown', json: 'json', sh: 'shell', yml: 'yaml', yaml: 'yaml',
-  html: 'html', css: 'css', xml: 'xml', toml: 'ini', mod: 'go',
+  html: 'html', vue: 'html', css: 'css', xml: 'xml', toml: 'ini', mod: 'go',
 }
 const BADGES = {
   php: 'PHP', py: 'PY', js: 'JS', ts: 'TS', cpp: 'C++', hpp: 'C++', c: 'C', go: 'GO',
-  rs: 'RS', java: 'JV', cs: 'C#', rb: 'RB', md: 'MD', json: '{}', sh: '$', sql: 'SQL', csv: 'CSV',
+  rs: 'RS', java: 'JV', cs: 'C#', rb: 'RB', md: 'MD', json: '{}', sh: '$', sql: 'SQL', csv: 'CSV', vue: 'VUE',
 }
 
 function extension(path) {

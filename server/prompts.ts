@@ -11,6 +11,7 @@ import { envFor } from './sandbox.ts'
 import { languageName } from '../src/lib/languages.ts'
 import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
 import { ACTIVITY_TYPES, DATASET_FILE, includePlannedActivity, plannedActivity } from './lesson-activities.ts'
+import { VUE_CHECK_ACTIONS } from '../src/lib/vue-project.ts'
 import type { CodeTrace, Exercise, ExerciseStage, LessonActivity, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 
 const LANGUAGES = [
@@ -45,6 +46,7 @@ const planSchema = (blocks: readonly BlockSpec[]) => obj({
   level: str,
   levelSummary: str,
   language: { type: 'string', enum: LANGUAGES },
+  framework: { type: 'string', enum: ['none', 'vue'] },
   domain: { type: 'string', enum: PLAN_DOMAINS },
   durationWeeks: int,
   weakSpots: arr(str),
@@ -94,6 +96,7 @@ function planRules(blocks: readonly BlockSpec[]) {
 ${blockCatalog(blocks)}
 - Make lesson titles brief and specific (2–5 words).
 - "language": the plan's main programming language for the editor and coding lessons.
+- "framework": use "vue" if learners will build apps with Vue in this plan, otherwise "none". For a Vue plan set "language" to JavaScript or TypeScript. Make the first lesson a "code" lesson that changes a real Vue component and observes the result. Introduce JavaScript prerequisites in context. Use "code" or "mixed" for further hands-on Vue lessons and "standard" for their activity.
 - "domain": "machine-learning" when the plan is mainly about machine learning: training and evaluating models, neural networks, data science modelling. Then set "language" to "python". Otherwise "programming".
 - Machine learning plans pair intuition with code from the first module. Include an early "code" lesson where the learner loads and inspects a bundled CSV, with "activity": "dataset". If working with datasets is a main goal, put it first in new plans. Choose dataset practice for preprocessing or training and interactive practice for manipulating models or metrics when a block fits.
 - Use seniority and experience to set the pace. Infer concept familiarity from the learner's own description. Draw examples from their known languages, tools, and work situations.
@@ -211,6 +214,10 @@ Return the complete revised plan.`,
 
 const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum: values })
 const fileArr = arr(obj({ path: str, content: str }))
+const vueChecks = arr(obj({
+  name: str,
+  steps: arr(obj({ action: enumString(...VUE_CHECK_ACTIONS), selector: str, value: str })),
+}))
 
 function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
   const assessment = kind === 'test'
@@ -234,7 +241,9 @@ function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime
     title: str, codeLanguage: str, requirements: arr(str), expectedOutput: str, fileName: str, ...feedback,
     syntax: arr(obj({ title: str, code: str, explanation: str })),
     ...(activity === 'dataset' && { usesDataset: bool }),
-    ...(runtime === 'docker'
+    ...(runtime === 'vue'
+      ? { files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks }
+      : runtime === 'docker'
       ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
       : { starterCode: str, tests: str, solution: str }),
   }))
@@ -273,6 +282,12 @@ const CHECK_BY_KIND = {
 const RUNNABLE = ['javascript', 'typescript']
 
 function codeRules(lang: string, runtime?: Runtime, environment = lang) {
+  if (runtime === 'vue') return `
+- All code tasks run in an offline Vue 3 + Vite project with Vue Router and Pinia installed. Use real Single-File Components, Composition API and <script setup>.
+- "files": include src/App.vue as a complete, compiling component and any other needed source files under src/ (for example src/components/Item.vue or src/composables/useItems.js). Thinkling supplies package.json, vite.config.mjs, index.html and a default src/main.js mounting App.vue. Include your own src/main.js if a router or Pinia needs to be installed. Use JavaScript or TypeScript as appropriate. Omit external requests and CDN assets.
+- "fileName": the exact path to the main learner-editable file. "solutionFiles": complete contents of only the changed or added source files.
+- "browserChecks": 2–4 deterministic browser checks. Each { name, steps } starts on a fresh page. Each step has action, selector (CSS), and value (string). Use click for buttons, fill for form controls, submit for a form, expectText for exact text with whitespace collapsed, expectValue for the input value, expectCount for the match count as a string, and expectVisible for visibility. For click, submit and expectVisible use an empty value. Use stable data attributes in the starter and solution. Every check needs an assertion. The starter must compile and fail at least one assertion. The solution must pass.
+- Use a visible change from the first practice card that involves code. Prefer local interactions and CSS selectors over timers, files downloaded from the network and dependencies outside the supplied set.`
   if (runtime === 'docker') {
     const env = envFor(environment)
     return `
@@ -355,12 +370,14 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
   const gaps = (weakSpots || []).slice(0, 4).map((spot) => clip(spot, 100)).filter(Boolean)
   const sequence = assessment
     ? 'Use 4–6 check exercises on completed topics in this module. Mix the available exercise types to match the skill. Use code only for coding skills.'
+      + (runtime === 'vue' ? ' Include at least one runnable Vue project as a code check.' : '')
     : `Use 7–9 cards in order:
 1. One or two learn cards with a worked example and the syntax needed to reproduce it.
 2. At least three practice cards, usually four. Predict, complete one gap, modify and explain. Include at least one productive task (${productive}).
 3. One or two checks on the same mechanism with less scaffolding: ${CHECK_BY_KIND[lesson.kind] || CHECK_BY_KIND.mixed}. Use familiar syntax.
 4. Optional final choice challenge on a demonstrated mechanism.
-${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}`
+${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}
+${runtime === 'vue' && ['code', 'mixed'].includes(lesson.kind) ? 'Include two runnable Vue project practice cards and at least one runnable Vue project code check. The first practice task uses the actual Vue mechanism.' : ''}`
 
   return {
     schema: lessonSchema(blocks, lesson.kind, runtime, activity),
@@ -427,6 +444,25 @@ export function fixTestsTask({ exercise, language, solutionRun, starterRun, runt
   runtime?: Runtime
 }) {
   const lang = language || exercise.codeLanguage || 'javascript'
+  if (runtime === 'vue') {
+    return {
+      schema: obj({ files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks, note: str }),
+      prompt: `Repair this Vue exercise using the actual Chromium test output. Preserve requirements and make the starter compile while failing a check. Make the reference solution pass all checks.
+
+${exercise.prompt}
+${(exercise.requirements || []).join('\n')}
+
+Starter source files:
+${fmtFiles(exercise.files?.filter(({ path }) => path.startsWith('src/')))}
+Solution changes:
+${fmtFiles(exercise.solutionFiles)}
+Browser checks: ${JSON.stringify(exercise.browserChecks)}
+Starter run: ${fmtRun(starterRun)}
+Solution run: ${fmtRun(solutionRun)}
+Return the corrected source files under src/, solution changes and browser checks.
+${codeRules(lang, 'vue')}`,
+    }
+  }
   if (runtime === 'docker') {
     return {
       schema: fixSandboxSchema,

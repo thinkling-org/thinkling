@@ -14,6 +14,7 @@ const props = defineProps({
   exercise: { type: Object as PropType<Exercise>, required: true },
   result: { type: Object, default: null },
   busy: Boolean,
+  previewCovered: Boolean,
 })
 const solution = defineModel({ type: String, default: '' })
 const issues = defineModel<CodeIssue[]>('issues', { default: () => [] })
@@ -23,6 +24,7 @@ const app = useApp()
 const LANGUAGES = {
   javascript: { label: 'JavaScript', ext: 'js' },
   typescript: { label: 'TypeScript', ext: 'ts' },
+  vue: { label: 'Vue', ext: 'vue' },
   python: { label: 'Python', ext: 'py' },
   go: { label: 'Go', ext: 'go' },
   rust: { label: 'Rust', ext: 'rs' },
@@ -36,7 +38,7 @@ const languageLabel = computed(() => LANGUAGES[language.value]?.label || languag
 const ext = computed(() => LANGUAGES[language.value]?.ext || 'txt')
 const fileName = computed(() => props.exercise.fileName || `solution.${ext.value}`)
 const providerName = computed(() => app.settings.provider === 'codex' ? 'Codex' : 'Claude')
-const sandboxMode = computed(() => props.exercise.runtime === 'docker')
+const sandboxMode = computed(() => props.exercise.runtime === 'docker' || props.exercise.runtime === 'vue')
 const seedFiles = computed(() => mergeFiles(props.exercise.files, props.exercise.testFiles))
 const testPaths = computed(() => (props.exercise.testFiles || []).map((file) => file.path))
 const mainFile = computed(() => props.exercise.fileName || props.exercise.files?.[0]?.path || '')
@@ -74,6 +76,7 @@ defineExpose({
       />
       <SandboxIDE
         v-if="sandboxMode"
+        :key="exercise.id"
         ref="sandbox"
         v-model:issues="issues"
         :ws-id="wsIdFor(exercise.id)"
@@ -82,10 +85,13 @@ defineExpose({
         :test-command="exercise.testCommand"
         :test-paths="testPaths"
         :main-file="mainFile"
+        :project-checks="exercise.runtime === 'vue' ? exercise.browserChecks : undefined"
+        :preview-covered="previewCovered"
         :review="review"
         :busy="busy"
         :provider-name="providerName"
         @run="lastRun = $event"
+        @submit="emit('submit')"
       />
       <BrowserCodeWorkspace
         v-else

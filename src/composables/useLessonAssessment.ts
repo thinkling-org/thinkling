@@ -13,6 +13,7 @@ import { computed, reactive, shallowRef, watch } from 'vue'
 import { useApp } from '../stores/app.ts'
 import { ai } from '../lib/api.ts'
 import { allTestsPassed } from '../lib/runner.ts'
+import { projectT } from '../lib/project-i18n.ts'
 import { gradeInteraction } from '../blocks/registry.ts'
 import type { GradeResult } from '../blocks/types.ts'
 import { play, prepareSfx } from '../lib/sfx.ts'
@@ -145,6 +146,25 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     try {
       let run: TestRun | null = null
       if (editor.value?.runnable) run = await editor.value.runAll()
+      if (exercise.runtime === 'vue') {
+        if (!run || run.exitCode === -1) throw new Error(run?.compileError || projectT('Vue browser checks are unavailable.'))
+        const passed = allTestsPassed(run)
+        const previous = results[exercise.id]?.status
+        const score = run.results.filter(({ ok }) => ok).length / Math.max(exercise.browserChecks?.length || 0, 1)
+        results[exercise.id] = {
+          status: passed ? 'correct' : 'wrong', assisted,
+          data: { passed, score: Math.round(score * 10), summary: passed
+            ? t('This part works. Try a similar task next.')
+            : t('Check the failing test and change one thing. You can use a hint and try again.') },
+        }
+        if (exercise.stage !== 'practice') {
+          if (!previous || previous === 'error') {
+            app.recordAnswer({ score })
+            xp.value += passed ? 20 : 3
+          } else if (passed && previous !== 'correct') xp.value += 5
+        }
+        return
+      }
       if (exercise.stage === 'practice' && run && exercise.testsStatus === 'verified') {
         const passed = allTestsPassed(run)
         results[exercise.id] = {

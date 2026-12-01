@@ -1,4 +1,5 @@
 import type { DesktopUpdates, DesktopUpdateState } from '../src/lib/desktop-updates.ts'
+import type { DesktopProjectPreview } from '../src/lib/project-preview.ts'
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
 
@@ -17,3 +18,14 @@ const updates: DesktopUpdates = {
 }
 
 contextBridge.exposeInMainWorld('thinklingUpdates', updates)
+
+const projectPreview: DesktopProjectPreview = {
+  open: (workspace) => ipcRenderer.invoke('project-preview:open', workspace),
+  resize: (id, bounds) => ipcRenderer.invoke('project-preview:resize', id, bounds),
+  run: (id, checks) => ipcRenderer.invoke('project-preview:run', id, checks),
+  verify: (files, checks) => ipcRenderer.invoke('project-preview:verify', files, checks),
+  devTools: (id) => ipcRenderer.invoke('project-preview:devTools', id),
+  close: (id) => ipcRenderer.invoke('project-preview:close', id),
+}
+
+contextBridge.exposeInMainWorld('thinklingProjectPreview', projectPreview)

@@ -10,6 +10,7 @@ import electronUpdater from 'electron-updater'
 import { createDesktopUpdates } from './updates.ts'
 import { desktopUserData } from './user-data.ts'
 import { desktopPath } from './shell-path.ts'
+import { registerProjectPreview } from './project-preview.ts'
 
 const HOST = '127.0.0.1'
 // electron-updater can install NSIS and AppImage builds. macOS needs a signed app, .deb needs root.
@@ -28,6 +29,7 @@ let quitting = false
 let stopped = false
 let startupLocale: string | undefined
 let updateTimer: ReturnType<typeof setInterval> | undefined
+let closeProjectPreview: (() => void) | undefined
 
 function configureSession(desktopSession: Session, origin: string, socketOrigin: string, secret: string) {
   const filter = { urls: [`${origin}/*`, `${socketOrigin}/*`] }
@@ -114,6 +116,7 @@ async function start() {
   })
 
   const page = window.webContents
+  closeProjectPreview = registerProjectPreview(window, origin)
   const updates = createDesktopUpdates({
     updater: electronUpdater.autoUpdater,
     enabled: updatesSupported,
@@ -181,6 +184,7 @@ function failStartup(err: Error) {
 async function shutdown(ready: Promise<void>) {
   await ready.catch(() => {})
   clearInterval(updateTimer)
+  closeProjectPreview?.()
   try {
     await flushRendererSave()
   } catch (err) {

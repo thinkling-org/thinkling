@@ -15,6 +15,9 @@ import { readRunArtifacts } from './run-artifacts.ts'
 import type { WebSocket } from 'ws'
 import type { RunArtifacts, WorkspaceFile } from '../src/domain.ts'
 import { ML_SANDBOX_ENVIRONMENT } from '../src/lib/plan-domains.ts'
+import { readVueAssets } from './vue-preview-project.ts'
+import type { VueBuild } from './vue-preview-project.ts'
+import { VUE_ENVIRONMENT, vueBuildDependencies, vueDependencies } from '../src/lib/vue-project.ts'
 
 const DATA_DIR = path.resolve(dataDirectory())
 const WS_ROOT = path.join(DATA_DIR, 'workspaces')
@@ -150,6 +153,18 @@ export const ENVS: Record<string, SandboxEnvironment> = {
   },
 }
 ENVS.c = ENVS.cpp
+
+ENVS[VUE_ENVIRONMENT] = {
+  label: 'Vue 3 + Vite',
+  image: 'codenoms/vue-preview:2',
+  dockerfile: `FROM node:22-alpine
+RUN apk add --no-cache bash \\
+ && npm install --prefix /opt/thinkling-vue --ignore-scripts --no-audit --no-fund --save-exact ${Object.entries({ ...vueDependencies, ...vueBuildDependencies }).map(([name, version]) => `${name}@${version}`).join(' ')} \\
+ && ln -s /opt/thinkling-vue/node_modules /node_modules
+ENV PATH=/node_modules/.bin:$PATH
+${COMMON}`,
+  testExample: 'npm run build',
+}
 
 // Machine learning: the scientific Python stack on Debian (wheels need glibc), about 1 GB.
 // Built on the first ML lesson, while the build still has network access; containers have none.
@@ -433,6 +448,43 @@ export async function execIn(wsId: string, lang: string, cmd: string, {
     return { ...result, artifacts: collected }
   } finally {
     await execute(c, `rm -rf -- ${outputPath}`, 5).catch(() => {})
+  }
+}
+
+export async function buildVueWorkspace(wsId: string): Promise<VueBuild> {
+  if (readMeta(wsId)?.lang !== VUE_ENVIRONMENT) throw new Error(t('Workspace does not exist'))
+  const status = await dockerStatus()
+  if (!status.available) return { error: status.error, unavailable: true }
+  const directory = `thinkling-vue-${randomUUID()}`
+  const target = `/tmp/${directory}`
+  let container: Awaited<ReturnType<typeof ensureContainer>> | undefined
+  try {
+    container = await ensureContainer(wsId, VUE_ENVIRONMENT)
+    const result = await execute(container, `vite build --configLoader runner --outDir ${target}`, 30)
+    if (result.exitCode !== 0) {
+      return { error: result.output.trim().slice(-5000) || t('exit code {0}', [result.exitCode]) }
+    }
+    const assets = await readVueAssets(await container.getArchive({ path: target }), directory)
+    return assets.some((file) => file.path === 'index.html')
+      ? { assets }
+      : { error: 'Vite did not produce index.html.' }
+  } catch (error) {
+    return { error: String(error.message || error), unavailable: !container }
+  } finally {
+    if (container) await execute(container, `rm -rf -- ${target}`, 5).catch(() => {})
+  }
+}
+
+export async function buildVueSnapshot(files: WorkspaceFile[]): Promise<VueBuild> {
+  const wsId = `vue-check-${randomUUID()}`
+  const dir = wsDir(wsId)
+  try {
+    seedWorkspace(wsId, files, { lang: VUE_ENVIRONMENT })
+    return await buildVueWorkspace(wsId)
+  } finally {
+    await stopWorkspace(wsId)
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(metaFile(wsId), { force: true })
   }
 }
 

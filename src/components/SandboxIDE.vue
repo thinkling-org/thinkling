@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../lib/i18n.ts'
-import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { fileBadge, fileLanguage } from '../lib/sandbox-file-types.ts'
 import { useSandboxWorkspace } from '../composables/useSandboxWorkspace.ts'
 import { allTestsPassed } from '../lib/runner.ts'
@@ -11,12 +11,15 @@ import Markdown from './Markdown.vue'
 import Icon from './Icon.vue'
 import TestDiagnosis from './exercises/TestDiagnosis.vue'
 import SandboxFileExplorer from './sandbox/SandboxFileExplorer.vue'
+import ProjectPreview from './sandbox/ProjectPreview.vue'
+import { projectT } from '../lib/project-i18n.ts'
 import MlCharts from './sandbox/MlCharts.vue'
 import MlData from './sandbox/MlData.vue'
 import MlTraining from './sandbox/MlTraining.vue'
 import { trainingFromOutput } from '../lib/csv.ts'
 import type { PropType } from 'vue'
 import type { CodeIssue, TestRun, WorkspaceFile } from '../domain.ts'
+import type { VueCheck } from '../lib/vue-project.ts'
 import { UiButton, UiSpinner, UiTabs } from './ui/index.ts'
 
 const props = defineProps({
@@ -32,20 +35,25 @@ const props = defineProps({
   providerName: { type: String, default: 'Claude' },
   envLabel: { type: String, default: '' },
   runLabel: { type: String, default: '' },
+  projectChecks: { type: Array as PropType<VueCheck[]>, default: undefined },
+  previewCovered: Boolean,
 })
-const emit = defineEmits(['update:issues', 'run'])
+const emit = defineEmits(['update:issues', 'run', 'submit'])
 
 const {
   phase, progress, error, saveError, environment, scriptCommand, tree, tabs, active, files, activeFile,
   isTest, open, openFile, closeTab, edit, save, flush, execute, refresh, createFile, userFiles,
 } = useSandboxWorkspace(props)
 
-const panel = shallowRef('terminal')
-const running = shallowRef<'tests' | 'script' | null>(null)
+const isProject = computed(() => !!props.projectChecks)
+const panel = shallowRef(isProject.value ? 'preview' : 'terminal')
+const running = shallowRef<'tests' | 'script' | 'preview' | null>(null)
 let pendingRun: Promise<TestRun> | null = null
 const run = shallowRef<TestRun | null>(null)
 const cursor = shallowRef({ line: 1, col: 1 })
 const terminal = useTemplateRef('terminal')
+const projectPreview = useTemplateRef('projectPreview')
+let previewStarted = false
 
 const diagnosisCode = computed(() => {
   const path = active.value && !isTest(active.value) ? active.value : props.mainFile
@@ -63,8 +71,9 @@ const training = computed(() => {
 })
 
 const panelTabs = computed(() => {
-  const results = props.testPaths.length || hasScript.value ? t('Tests') : t('Output')
+  const results = props.testPaths.length || hasScript.value || isProject.value ? t('Tests') : t('Output')
   return [
+    ...(isProject.value ? [{ value: 'preview', label: t('Preview') }] : []),
     { value: 'terminal', label: 'Terminal' },
     { value: 'tests', label: total.value ? `${results} ${passed.value}/${total.value}` : results },
     ...(hasScript.value ? [
@@ -106,14 +115,38 @@ const activeIssues = computed(() =>
 async function runTests() {
   // Assessment can request tests while the learner's script is still running.
   if (scriptRunning.value) await pendingRun
+  if (running.value === 'preview') await pendingRun
   if (testRunning.value) return pendingRun
-  if (!props.testCommand) return null
+  if (!props.testCommand && !isProject.value) return null
   if (phase.value !== 'ready') return run.value
   panel.value = 'tests'
-  run.value = await startRun('tests', props.testCommand)
+  run.value = await (isProject.value ? runProject('tests') : startRun('tests', props.testCommand))
   emit('run', run.value)
   return run.value
 }
+
+function runProject(kind: 'preview' | 'tests') {
+  if (!projectPreview.value) return Promise.resolve(null)
+  previewStarted = true
+  running.value = kind
+  pendingRun = flush()
+    .then(() => projectPreview.value?.run(kind === 'tests' ? props.projectChecks : undefined))
+    .catch((failure) => ({ results: [], compileError: String(failure.message || failure), exitCode: -1 }))
+    .finally(() => {
+      running.value = null
+      pendingRun = null
+    })
+  return pendingRun
+}
+
+function refreshProject() {
+  if (running.value || phase.value !== 'ready') return
+  void runProject('preview')
+}
+
+watch(() => [phase.value, panel.value], () => {
+  if (window.thinklingProjectPreview && isProject.value && panel.value === 'preview' && !previewStarted) refreshProject()
+}, { flush: 'post' })
 
 async function runTestsClick() {
   const r = await runTests()
@@ -130,6 +163,7 @@ async function reset() {
   if (running.value || !confirm(t('Restore the starter files? This discards your changes to this exercise.'))) return
   run.value = null
   script.value = null
+  previewStarted = false
   await open(true)
 }
 
@@ -222,11 +256,12 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
           :file-name="active"
           :uid="wsId"
           :issues="activeIssues"
-          :read-only="busy"
+          :read-only="busy || (isProject && isTest(active))"
           :provider-name="providerName"
           @update:model-value="edit(active, $event)"
           @cursor="cursor = $event"
           @save="save(active)"
+          @submit="isProject && emit('submit')"
           @apply="(i) => removeIssue(activeIssues[i]?.idx)"
           @dismiss="(i) => removeIssue(activeIssues[i]?.idx)"
         />
@@ -244,17 +279,20 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
         <UiButton v-if="hasScript && mainFile" class="pbtn run run-script" size="sm" variant="ghost-green" :loading="scriptRunning" :disabled="!!running || phase !== 'ready'" @click="runScript">
           ▶ {{ t('Run {0}', [mainFile]) }}
         </UiButton>
-        <UiButton v-if="testCommand" class="pbtn run" size="sm" variant="ghost-green" :loading="testRunning" :disabled="!!running || phase !== 'ready'" @click="runTestsClick">
-          ▶ {{ runLabel || t('Run tests') }}
+        <UiButton v-if="testCommand || isProject" class="pbtn run" size="sm" variant="ghost-green" :loading="testRunning" :disabled="!!running || phase !== 'ready'" @click="runTestsClick">
+          ▶ {{ runLabel || (isProject ? projectT('Run browser checks') : t('Run tests')) }}
         </UiButton>
         </template>
       </UiTabs>
       <div class="pbody">
         <Terminal v-if="phase === 'ready'" v-show="panel === 'terminal'" ref="terminal" :ws-id="wsId" :active="panel === 'terminal'" class="termbox" />
+        <ProjectPreview v-if="isProject" v-show="panel === 'preview'" ref="projectPreview" :workspace="wsId"
+          :visible="panel === 'preview' && phase === 'ready'" :covered="previewCovered" :busy="!!running || phase !== 'ready'"
+          @refresh="refreshProject" />
         <div v-if="panel === 'tests'" class="list">
-          <code class="cmd">$ {{ testCommand }}</code>
-          <span v-if="testRunning" class="muted">{{ t('Running in the container…') }}</span>
-          <span v-else-if="!run" class="muted">{{ t('Click “Run tests” or run them in the terminal.') }}</span>
+          <code v-if="testCommand" class="cmd">$ {{ testCommand }}</code>
+          <span v-if="testRunning" class="muted">{{ isProject ? projectT('Building the Vue project…') : t('Running in the container…') }}</span>
+          <span v-else-if="!run" class="muted">{{ isProject ? projectT('Run browser checks') : t('Click “Run tests” or run them in the terminal.') }}</span>
           <template v-else>
             <TestDiagnosis :run="run" :code="diagnosisCode" />
             <span v-for="(r, i) in run.results" :key="i" :class="r.ok ? 'good' : 'bad'">{{ r.ok ? '✓' : '✗' }} {{ r.name }}<template v-if="!r.ok"> — {{ r.error }}</template></span>

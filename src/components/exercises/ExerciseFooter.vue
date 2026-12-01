@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { t } from '../../lib/i18n.ts'
+import { projectT } from '../../lib/project-i18n.ts'
 import { computed } from 'vue'
 import { firstSentence } from '../../lib/markdown.ts'
 import Icon from '../Icon.vue'
@@ -136,7 +137,7 @@ function runSecondaryAction(id: string) {
     <template v-else-if="feedback.tone === 'idle'">
       <UiButton v-if="busy" variant="primary" size="lg" loading>{{ t('Checking…') }}</UiButton>
       <UiButton v-else :variant="!canCheck ? 'default' : isCode ? 'primary' : 'green'" size="lg" :disabled="!canCheck" @click="emit('check')">
-        {{ isPractice ? t('Check practice answer') : isCode ? t('Check with {0}', [providerName]) : t('Check') }}
+        {{ exercise.runtime === 'vue' ? projectT('Check in Chromium') : isPractice ? t('Check practice answer') : isCode ? t('Check with {0}', [providerName]) : t('Check') }}
       </UiButton>
     </template>
     <template v-else-if="color">

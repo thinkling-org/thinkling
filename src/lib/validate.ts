@@ -4,6 +4,9 @@ import { allTestsPassed, RUNNABLE, runTests } from './runner.ts'
 import { ai } from './api.ts'
 import { sandbox } from './sandbox.ts'
 import { mergeFiles, withWorkspaceInputs } from './workspace-files.ts'
+import { prepareVueExercise } from './vue-project.ts'
+import { projectT } from './project-i18n.ts'
+import { copyVueChecks } from './project-preview.ts'
 import type { Exercise, TestRun } from '../domain.ts'
 
 type Stage = (stage: 'validating' | 'building' | 'fixing', detail?: string) => void
@@ -26,9 +29,11 @@ interface VerificationAdapter<Patch extends Partial<Exercise>> {
   run(patch: Patch): Promise<VerificationRuns>
   repair(patch: Patch, runs: VerificationRuns): Promise<{ patch: Patch; note: string }>
   afterRepair?(): void
+  starterFails?(run: TestRun): boolean
 }
 
 export async function verifyExercise(exercise: Exercise, planLanguage?: string, { onStage }: { onStage?: Stage } = {}): Promise<Verification> {
+  if (exercise.runtime === 'vue') return verifyVue(exercise, onStage)
   if (exercise.runtime === 'docker') return verifyDocker(exercise, exercise.environment || String(planLanguage || exercise.codeLanguage).toLowerCase(), onStage)
   if (exercise.runtime === 'review') return { status: 'review-only' }
   const language = String(exercise.codeLanguage || planLanguage || 'javascript').toLowerCase()
@@ -53,7 +58,7 @@ async function verifyWithRepair<Patch extends Partial<Exercise>>(
     }
 
     const { solutionRun, starterRun } = runs
-    const ok = allTestsPassed(solutionRun) && failsSomething(starterRun)
+    const ok = allTestsPassed(solutionRun) && (adapter.starterFails ?? failsSomething)(starterRun)
     const patch = attempt > 0 ? current : undefined
     if (ok) return { status: 'verified', patch, fixed: attempt > 0, total: solutionRun.results.length, note }
     if (attempt === 1) return { status: 'unverified', patch, note }
@@ -72,6 +77,33 @@ async function verifyWithRepair<Patch extends Partial<Exercise>>(
 }
 
 const failsSomething = (run: TestRun) => !!run && !run.timedOut && (!!run.compileError || run.results.some((r) => !r.ok))
+
+async function verifyVue(exercise: Exercise, onStage?: Stage): Promise<Verification> {
+  const preview = window.thinklingProjectPreview
+  if (!preview) return { status: 'review-only' }
+  const initial = {
+    files: exercise.files, solutionFiles: exercise.solutionFiles, browserChecks: exercise.browserChecks, fileName: exercise.fileName,
+  }
+  return verifyWithRepair(initial, {
+    async run(current) {
+      onStage?.('building', 'Vue + Vite')
+      const checks = copyVueChecks(current.browserChecks)
+      const copyFiles = (files: NonNullable<Exercise['files']>) => files.map(({ path, content }) => ({ path, content }))
+      const solutionRun = await preview.verify(copyFiles(mergeFiles(current.files, current.solutionFiles)), checks)
+      if (solutionRun.exitCode === -1) throw new Error(solutionRun.compileError)
+      const starterRun = await preview.verify(copyFiles(current.files), checks)
+      if (starterRun.exitCode === -1) throw new Error(starterRun.compileError)
+      return { solutionRun, starterRun }
+    },
+    starterFails: (run) => !run.compileError && failsSomething(run),
+    async repair(current, runs) {
+      const fix = await ai<Repair>('fixTests', { exercise: { ...exercise, ...current }, ...runs, runtime: 'vue' })
+      const project = prepareVueExercise({ ...current, ...fix })
+      if (!project) throw new Error(projectT('The generated Vue project is incomplete.'))
+      return { patch: project, note: fix.note || '' }
+    },
+  }, onStage)
+}
 
 async function verifyBrowser(exercise: Exercise, language: string, onStage?: Stage): Promise<Verification> {
   const initial = { tests: exercise.tests, solution: exercise.solution, starterCode: exercise.starterCode }

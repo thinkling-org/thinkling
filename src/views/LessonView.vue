@@ -25,6 +25,8 @@ import CodeExercise from '../components/exercises/CodeExercise.vue'
 import InteractiveExercise from '../components/exercises/InteractiveExercise.vue'
 import ExerciseSupport from '../components/exercises/ExerciseSupport.vue'
 import { UiButton, UiIconButton, UiProgress } from '../components/ui/index.ts'
+import { sandboxEnvironment } from '../lib/plan-domains.ts'
+import { VUE_ENVIRONMENT } from '../lib/vue-project.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -208,7 +210,7 @@ const dockerPrompt = shallowRef<'none' | 'new' | 'generated'>('none')
 async function begin() {
   await app.refreshStatus().catch(() => {})
   if (app.lessonNeedsDocker(lessonId.value)) {
-    dockerPrompt.value = app.lessonReady(lessonId.value) ? 'generated' : 'new'
+    dockerPrompt.value = app.lessonReady(lessonId.value) || sandboxEnvironment(app.plan) === VUE_ENVIRONMENT ? 'generated' : 'new'
     return
   }
   load(initialize)
@@ -325,6 +327,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
           :exercise="exercise"
           :result="result"
           :busy="busy"
+          :preview-covered="drawerOpen || showTrace"
           @submit="check"
         />
         <InteractiveExercise

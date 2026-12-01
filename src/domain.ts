@@ -5,7 +5,9 @@ export type LessonActivity = 'standard' | 'interactive' | 'dataset'
 export type LessonStatus = 'locked' | 'current' | 'done'
 export type ExerciseType = 'learn' | 'choice' | 'open' | 'code' | 'interactive'
 export type ExerciseStage = 'learn' | 'practice' | 'check' | 'challenge'
-export type Runtime = 'browser' | 'docker' | 'review'
+import type { VueCheck } from './lib/vue-project.ts'
+
+export type Runtime = 'browser' | 'docker' | 'review' | 'vue'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 /** Subject area of a plan. It picks the sandbox image and the lesson rules; plans made before domains count as programming. */
 export type PlanDomain = 'programming' | 'machine-learning'
@@ -76,6 +78,7 @@ export interface PlanDescription {
   level: string
   levelSummary: string
   language: string
+  framework?: 'vue' | 'none'
   /** Missing in plans made before domains existed: programming. */
   domain?: PlanDomain
   durationWeeks: number
@@ -189,6 +192,7 @@ export interface Exercise {
   testFiles?: WorkspaceFile[]
   solutionFiles?: WorkspaceFile[]
   testCommand?: string
+  browserChecks?: VueCheck[]
   runtime?: Runtime
   /** Docker sandbox image key when it differs from the code language, e.g. "python-ml". */
   environment?: string
