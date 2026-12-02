@@ -173,7 +173,8 @@ ${COMMON}`,
 }
 
 export function envFor(lang: string) {
-  return ENVS[String(lang || '').toLowerCase()] || null
+  const key = String(lang || '').toLowerCase()
+  return Object.hasOwn(ENVS, key) ? ENVS[key] : null
 }
 
 // --------------------------------------------------------------- status / obrazy
@@ -205,15 +206,34 @@ export async function imageExists(tag: string) {
   }
 }
 
-const building = new Map<string, Promise<SandboxEnvironment>>()
+const building = new Map<string, {
+  promise: Promise<void>
+  subscribe: (listener: Progress) => void
+}>()
 
 export function ensureImage(lang: string, onProgress?: Progress): Promise<SandboxEnvironment> {
   const env = envFor(lang)
   if (!env) return Promise.reject(new Error(t('No environment for language: {0}', [lang])))
-  if (building.has(env.image)) return building.get(env.image)
+  const existing = building.get(env.image)
+  if (existing) {
+    if (onProgress) existing.subscribe(onProgress)
+    return existing.promise.then(() => env)
+  }
+  // An exercise can start listening while its image is already building in the background.
+  const listeners = new Set<Progress>()
+  let latest = ''
+  function subscribe(listener: Progress) {
+    listeners.add(listener)
+    if (latest) listener(latest)
+  }
+  function report(message: string) {
+    latest = message
+    for (const listener of listeners) listener(message)
+  }
+  if (onProgress) subscribe(onProgress)
   const p = (async () => {
-    if (await imageExists(env.image)) return env
-    onProgress?.(t('Building {0} (one-time setup)…', [env.label]))
+    if (await imageExists(env.image)) return
+    report(t('Building {0} (one-time setup)…', [env.label]))
     const pack = tar.pack()
     pack.entry({ name: 'Dockerfile' }, env.dockerfile)
     for (const [name, content] of Object.entries(env.context || {})) pack.entry({ name }, content)
@@ -233,14 +253,13 @@ export function ensureImage(lang: string, onProgress?: Progress): Promise<Sandbo
         },
         (ev) => {
           const line = (ev.stream || ev.status || '').trim()
-          if (line) onProgress?.(line.slice(0, 160))
+          if (line) report(line.slice(0, 160))
         },
       )
     })
-    return env
   })().finally(() => building.delete(env.image))
-  building.set(env.image, p)
-  return p
+  building.set(env.image, { promise: p, subscribe })
+  return p.then(() => env)
 }
 
 // --------------------------------------------------------------- workspace files

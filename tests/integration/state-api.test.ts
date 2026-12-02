@@ -6,9 +6,12 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { startServer } from '../../server/app.ts'
 
-const { spawnCli, dockerResult } = vi.hoisted(() => ({
+const { spawnCli, dockerResult, inspectImage, buildImage, followImageBuild } = vi.hoisted(() => ({
   spawnCli: vi.fn(),
   dockerResult: vi.fn<() => { output: string; exitCode: number }>(),
+  inspectImage: vi.fn(),
+  buildImage: vi.fn(),
+  followImageBuild: vi.fn(),
 }))
 
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -20,11 +23,15 @@ vi.mock('node:child_process', async (importOriginal) => ({
 vi.mock('dockerode', () => ({
   default: class {
     image = ''
-    modem = { demuxStream: (source: PassThrough, stdout: PassThrough) => source.pipe(stdout) }
+    modem = {
+      demuxStream: (source: PassThrough, stdout: PassThrough) => source.pipe(stdout),
+      followProgress: followImageBuild,
+    }
+    buildImage = buildImage
 
     getImage(image: string) {
       this.image = image
-      return { inspect: async () => ({}) }
+      return { inspect: inspectImage }
     }
 
     getContainer() {
@@ -59,6 +66,9 @@ let server: Awaited<ReturnType<typeof startServer>> | undefined
 beforeEach(async () => {
   spawnCli.mockReset()
   dockerResult.mockReset()
+  inspectImage.mockReset().mockResolvedValue({})
+  buildImage.mockReset()
+  followImageBuild.mockReset()
   dataDirectory = await mkdtemp(join(tmpdir(), 'codenoms-state-test-'))
   vi.stubEnv('THINKLING_DATA', dataDirectory)
 })
@@ -226,6 +236,38 @@ describe('sandbox verification API', () => {
       await rm(join(workspaces, 'verify-python.json'), { force: true })
       await rmdir(join(workspaces, 'verify-python'))
     }
+  })
+})
+
+describe('sandbox image preparation API', () => {
+  it('shares a background build and its progress with a lesson and reuses the finished image', async () => {
+    const origin = await runServer(['en'])
+    const { ensureImage } = await import('../../server/sandbox.ts')
+    const started = Promise.withResolvers<(error: Error | null, output: unknown[]) => void>()
+    const prepare = (language: string) => fetch(`${origin}/api/sandbox/prepare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language }),
+    })
+    expect((await prepare('constructor')).status).toBe(400)
+    inspectImage.mockRejectedValueOnce(new Error('Image missing'))
+    buildImage.mockResolvedValue(new PassThrough())
+    followImageBuild.mockImplementation((_stream, complete, progress) => {
+      progress({ status: 'Pulling base image' })
+      started.resolve(complete)
+    })
+
+    const background = prepare('javascript')
+    const completeBuild = await started.promise
+    const progress = vi.fn()
+    const lesson = ensureImage('typescript', progress)
+    completeBuild(null, [])
+
+    expect(progress).toHaveBeenCalledWith('Pulling base image')
+    await expect(lesson).resolves.toMatchObject({ label: 'Node 22 + TypeScript' })
+    expect(await (await background).json()).toEqual({ ok: true })
+    expect(await (await prepare('typescript')).json()).toEqual({ ok: true })
+    expect(buildImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ t: 'codenoms/node:2' }))
   })
 })
 

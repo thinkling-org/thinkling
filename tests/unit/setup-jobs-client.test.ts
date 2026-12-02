@@ -12,7 +12,7 @@ const fetchMock = vi.fn<typeof fetch>()
 let pinia: ReturnType<typeof createPinia>
 let app: ReturnType<typeof useApp>
 const running = { kind: 'docker-start', status: 'running', log: 'Starting' }
-const status = { jobs: {}, sandbox: { python: { ready: false }, javascript: { ready: true }, go: { ready: false } } }
+const status = { jobs: {} }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -30,14 +30,11 @@ async function setup() {
 }
 
 describe('setup job polling', () => {
-  it('loads status and selects only popular languages that still need an image', async () => {
+  it('loads status and reports missing jobs', async () => {
     const { jobs } = await setup()
     expect(jobs.status.value).toEqual(status)
-    expect(jobs.languages.value).toEqual(['python', 'go'])
     expect(jobs.loading.value).toBe(false)
     expect(jobs.job('missing')).toBeNull()
-    jobs.toggleLang('go'); jobs.toggleLang('cpp')
-    expect(jobs.languages.value).toEqual(['python', 'cpp'])
   })
 
   it('reports initial failures and recovers on recheck', async () => {
@@ -53,10 +50,10 @@ describe('setup job polling', () => {
   it('starts a job, polls it and refreshes capabilities after completion', async () => {
     const { jobs } = await setup()
     fetchMock.mockResolvedValueOnce(Response.json(running))
-    await jobs.startJob('docker-start', { languages: ['go'] })
+    await jobs.startJob('docker-start')
     expect(jobs.running('docker-start')).toBe(true)
     expect(jobs.anyRunning.value).toBe(true)
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/setup/jobs/docker-start', expect.objectContaining({ method: 'POST', body: '{"languages":["go"]}' }))
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/setup/jobs/docker-start', expect.objectContaining({ method: 'POST', body: '{}' }))
     fetchMock.mockResolvedValueOnce(Response.json({ 'docker-start': { ...running, status: 'done' } }))
     await vi.advanceTimersByTimeAsync(1000)
     expect(jobs.anyRunning.value).toBe(false)

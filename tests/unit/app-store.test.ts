@@ -186,6 +186,46 @@ describe('learning plan', () => {
     vi.spyOn(store, 'refreshStatus').mockResolvedValue(undefined)
   })
 
+  it('prepares just the selected plan environment even when the first lesson is theory', async () => {
+    const mlPlan: PlanDescription = {
+      ...planDescription, language: 'python', domain: 'machine-learning',
+      modules: [{
+        ...planDescription.modules[0],
+        lessons: [planDescription.modules[0].lessons[0], { title: 'Train a model', kind: 'code', focus: 'Fit a classifier' }],
+      }],
+    }
+    fetchResponse.mockResolvedValueOnce(resultResponse(mlPlan))
+    await store.generatePlan(profile)
+    expect(fetchResponse).toHaveBeenCalledTimes(1)
+
+    fetchResponse
+      .mockResolvedValueOnce(Response.json({ available: true, envs: { python: 'Python', 'python-ml': 'Python ML' } }))
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+    await store.preparePlanEnvironment()
+    expect(fetchResponse.mock.calls.slice(1).map(([url]) => url)).toEqual(['/api/sandbox/status', '/api/sandbox/prepare'])
+    expect(fetchResponse).toHaveBeenLastCalledWith('/api/sandbox/prepare', expect.objectContaining({
+      method: 'POST', body: '{"language":"python-ml"}',
+    }))
+  })
+
+  it.each([
+    { language: 'javascript', kind: 'code', available: true },
+    { language: 'python', kind: 'theory', available: true },
+    { language: 'python', kind: 'code', available: false },
+  ] as const)('skips image preparation for $language $kind lessons with Docker available = $available', async ({ language, kind, available }) => {
+    const description: PlanDescription = {
+      ...planDescription, language,
+      modules: [{ ...planDescription.modules[0], lessons: [{ ...planDescription.modules[0].lessons[0], kind }] }],
+    }
+    store.docker = { available, envs: { javascript: 'Node', python: 'Python' } }
+    fetchResponse
+      .mockResolvedValueOnce(resultResponse(description))
+      .mockResolvedValueOnce(Response.json(store.docker))
+    await store.generatePlan(profile)
+    await store.preparePlanEnvironment()
+    expect(fetchResponse.mock.calls.map(([url]) => url)).not.toContain('/api/sandbox/prepare')
+  })
+
   it('checks Docker again before a lesson when it was unavailable, so a started Docker is picked up', async () => {
     fetchResponse.mockResolvedValueOnce(resultResponse(planDescription)).mockResolvedValueOnce(resultResponse(lessonContent))
     await store.generatePlan(profile)

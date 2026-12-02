@@ -48,6 +48,7 @@ function retry() {
 }
 
 function go() {
+  void app.preparePlanEnvironment()
   app.prefetchNext()
   router.push('/path')
 }
@@ -160,7 +161,12 @@ const secs = computed(() => Math.round((app.gen.elapsed || 0) / 1000))
                   <div class="lt">{{ l.title }}</div>
                   <div class="lf">{{ l.focus }}</div>
                 </div>
-                <UiButton v-if="l.status === 'done' || l.status === 'current'" size="sm" :to="`/lesson/${l.id}`">
+                <UiButton
+                  v-if="l.status === 'done' || l.status === 'current'"
+                  size="sm"
+                  :to="`/lesson/${l.id}`"
+                  @click="l.status === 'current' && app.preparePlanEnvironment()"
+                >
                   {{ l.status === 'done' ? t('Review') : t('Start') }}
                 </UiButton>
               </div>

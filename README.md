@@ -121,8 +121,8 @@ On first launch the app walks you through setup (`/setup`, later available under
 1. **AI engine**: detects Claude Code and Codex, checks that you are logged in (`claude auth status`, `codex login status`)
    and shows install or login commands if needed. This is where you pick the model and **effort** (reasoning effort).
 2. **Docker**: checks that Docker is installed, running and usable without sudo. It can install Docker
-   (Linux: `get.docker.com` via `pkexec`, macOS: Homebrew, Windows: winget) or start it, and can prebuild images
-   for the languages you choose.
+   (Linux: `get.docker.com` via `pkexec`, macOS: Homebrew, Windows: winget) or start it. When you start a study
+   plan that uses Docker, Thinkling prepares the plan's environment in the background.
 3. **Dictation**: creates `data/whisper/venv`, installs Faster Whisper and downloads the `small` model.
 
 Installs run in the background on the server, so reloading the page doesn't interrupt them.
@@ -175,7 +175,7 @@ containers. The code is in [server/sandbox.ts](server/sandbox.ts).
 - **Terminal:** a real `bash` inside the container (xterm.js over WebSocket).
 - **Isolation and limits:** code runs as a non-root user (on Linux, with your own UID), with all Linux capabilities
   dropped and `no-new-privileges` set. Containers have no network, 1 GB of RAM (no swap), 2 CPUs and a 512-process
-  limit, and idle ones are removed after 20 minutes. Each language image is built once, on first use (`codenoms/<language>:2`).
+  limit, and idle ones are removed after 20 minutes. Docker builds the image when needed and reuses it on later runs.
 - **Tests:** a small harness per language prints `PASS name` or `FAIL name :: description` and exits with code 1 when
   something fails. The `go test -v` format is understood too.
 - **Task verification:** when a lesson is generated, the reference solution must pass all tests and the starter
