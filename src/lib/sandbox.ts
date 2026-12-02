@@ -23,6 +23,7 @@ const enc = encodeURIComponent
 
 export const sandbox = {
   status: () => getJSON<SandboxStatus>('/api/sandbox/status'),
+  prepare: (language: string) => post<{ ok: boolean }>('/api/sandbox/prepare', { language }),
   open: (wsId: string, language: string, files: WorkspaceFile[], { reset = false, onProgress }: { reset?: boolean; onProgress?: Progress } = {}) =>
     ndjson<{ env: string; scriptCommand?: string; files: WorkspaceEntry[] }>('/api/sandbox/open', { wsId, language, files, reset }, onProgress),
   files: (ws: string) => getJSON<WorkspaceEntry[]>(`/api/sandbox/${ws}/files`),

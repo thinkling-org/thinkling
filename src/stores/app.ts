@@ -273,6 +273,16 @@ export const useApp = defineStore('app', {
 
     // ------------------------------------------------------------ plan
 
+    async preparePlanEnvironment() {
+      const plan = this.plan
+      if (!this.allLessons.some((lesson) => lesson.status !== 'done' && this.lessonPrefersDocker(lesson.id))) return
+      const environment = sandboxEnvironment(plan)
+      if (!this.docker?.available) await this.refreshDockerStatus()
+      if (this.plan !== plan || this.runtimeFor(environment) !== 'docker') return
+      // The exercise will try on demand if background preparation fails.
+      await sandbox.prepare(environment).catch(() => {})
+    },
+
     async generatePlan(profile: Profile) {
       this.profile = profile
       return this.runPlanTask('plan', profile)

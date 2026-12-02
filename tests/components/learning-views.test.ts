@@ -185,6 +185,8 @@ describe('plan preview and revision', () => {
 
   it('expands modules, submits revisions and starts the learning path', async () => {
     app.plan = plan()
+    const preparation = Promise.withResolvers<void>()
+    const prepareEnvironment = vi.spyOn(app, 'preparePlanEnvironment').mockReturnValue(preparation.promise)
     const { wrapper, router } = await render(PlanView, '/plan')
     await wrapper.get('.mod-head').trigger('click')
     expect(wrapper.text()).toContain('Captured variables')
@@ -194,11 +196,14 @@ describe('plan preview and revision', () => {
     await wrapper.get('#refine').setValue('  Add more practice  ')
     await wrapper.get('form').trigger('submit')
     expect(app.refinePlan).toHaveBeenCalledWith('Add more practice')
+    expect(prepareEnvironment).not.toHaveBeenCalled()
     expect(wrapper.get<HTMLInputElement>('#refine').element.value).toBe('')
     await button(wrapper, 'Go to the learning path').trigger('click')
     await flushPromises()
+    expect(prepareEnvironment).toHaveBeenCalledTimes(1)
     expect(app.prefetchNext).toHaveBeenCalledTimes(1)
     expect(router.currentRoute.value.path).toBe('/path')
+    preparation.resolve()
   })
 
   it('retries a failed first generation using the saved profile', async () => {

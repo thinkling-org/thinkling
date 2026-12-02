@@ -1,6 +1,5 @@
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue'
 import { getJSON } from '../lib/api.ts'
-import { POPULAR_SANDBOX_LANGUAGES } from '../lib/setup-options.ts'
 import { useApp } from '../stores/app.ts'
 import type { SetupJob, SetupStatus } from '../domain.ts'
 
@@ -10,7 +9,6 @@ export function useSetupJobs(trackedKind?: string) {
   const jobs = shallowRef<Record<string, SetupJob>>({})
   const loading = shallowRef(false)
   const startError = shallowRef('')
-  const languages = shallowRef<string[]>([])
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let jobsVersion = 0
   let disposed = false
@@ -27,9 +25,6 @@ export function useSetupJobs(trackedKind?: string) {
       if (disposed) return
       status.value = data
       if (version === jobsVersion) jobs.value = data.jobs || {}
-      if (data.sandbox && !languages.value.length) {
-        languages.value = POPULAR_SANDBOX_LANGUAGES.filter((id) => data.sandbox[id] && !data.sandbox[id].ready)
-      }
     } catch (error) {
       if (!disposed) startError.value = error.message
     } finally {
@@ -66,13 +61,13 @@ export function useSetupJobs(trackedKind?: string) {
     else await recheck()
   }
 
-  async function startJob(kind: string, body: { languages?: string[] } = {}) {
+  async function startJob(kind: string) {
     startError.value = ''
     try {
       const response = await fetch(`/api/setup/jobs/${kind}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: '{}',
       })
       const data = await response.json()
       if (disposed) return
@@ -85,16 +80,11 @@ export function useSetupJobs(trackedKind?: string) {
     }
   }
 
-  function toggleLang(id: string) {
-    const selected = languages.value
-    languages.value = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
-  }
-
   onMounted(loadStatus)
   onScopeDispose(() => {
     disposed = true
     clearTimeout(pollTimer)
   })
 
-  return { status, loading, startError, languages, anyRunning, recheck, startJob, job, running, toggleLang }
+  return { status, loading, startError, anyRunning, recheck, startJob, job, running }
 }

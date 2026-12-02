@@ -15,23 +15,17 @@ import Icon from '../components/Icon.vue'
 import ModelPicker from '../components/ModelPicker.vue'
 import JobLog from '../components/JobLog.vue'
 import LanguagePicker from '../components/LanguagePicker.vue'
-import { UiButton, UiChoiceGroup, UiSpinner, UiTag } from '../components/ui/index.ts'
+import { UiButton, UiSpinner, UiTag } from '../components/ui/index.ts'
 
 const app = useApp()
 const router = useRouter()
 const route = useRoute()
 
-const { status, loading, startError, languages, anyRunning, recheck, startJob, job, running } = useSetupJobs()
+const { status, loading, startError, anyRunning, recheck, startJob, job, running } = useSetupJobs()
 const { chooseProvider, testConnection, testing, testResult } = useProviderSettings()
 const step = shallowRef(Math.max(0, SETUP_STEPS.findIndex((item) => item.id === route.query.step)))
 const current = computed(() => SETUP_STEPS[step.value].id)
 const docker = computed(() => status.value?.docker)
-const sandboxOptions = computed(() => Object.entries(status.value?.sandbox || {}).map(([value, env]) => ({
-  value,
-  label: env.ready ? `${env.label} ✓` : env.label,
-  disabled: env.ready,
-  class: env.ready ? 'ready' : undefined,
-})))
 const providers = computed(() => status.value?.providers || {})
 const providerName = computed(() => getAiProvider(app.settings.provider).name)
 const activeProvider = computed(() => providers.value[app.settings.provider])
@@ -202,25 +196,9 @@ const summary = computed(() => {
 
           <JobLog v-for="item in visibleDockerJobs" :key="item.kind" :job="item" />
 
-          <template v-if="docker.running && status.sandbox">
-            <span id="sandbox-languages-label" class="label">{{ t('Prepare environments in advance (optional)') }}</span>
-            <span class="muted small">{{ t('Otherwise each language image builds during its first lesson, which takes 1–3 minutes.') }}</span>
-            <UiChoiceGroup
-              class="seg"
-              multiple
-              v-model="languages"
-              :options="sandboxOptions"
-              :disabled="running('sandbox')"
-              labelledby="sandbox-languages-label"
-            />
-            <UiButton
-              size="sm"
-              class="self"
-              :disabled="!languages.length || running('sandbox')"
-              @click="startJob('sandbox', { languages })"
-            >{{ t('Download selected ({0})', [languages.length]) }}</UiButton>
-            <JobLog :job="job('sandbox')" />
-          </template>
+          <p v-if="docker.running" class="muted small install-copy">
+            {{ t('Thinkling prepares the Docker environment in the background when you start a study plan that needs it.') }}
+          </p>
 
           <div class="row">
             <UiButton size="sm" :disabled="loading" @click="recheck"><Icon name="refresh" :size="16" /> {{ t('Check again') }}</UiButton>
@@ -476,13 +454,6 @@ h1 {
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-}
-.seg :deep(.chip.ready),
-.seg :deep(.chip.ready:disabled) {
-  background: var(--green-soft);
-  border-color: var(--green-border);
-  color: var(--green-light);
-  opacity: 1;
 }
 .statusline {
   display: flex;

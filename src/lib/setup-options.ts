@@ -6,6 +6,4 @@ export const SETUP_STEPS = [
   { id: 'done', title: 'Ready' },
 ]
 
-export const POPULAR_SANDBOX_LANGUAGES = ['python', 'javascript', 'cpp', 'go', 'java']
-
 export const DOCKER_SETUP_JOBS = ['docker-install', 'docker-start']

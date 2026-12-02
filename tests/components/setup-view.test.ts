@@ -36,10 +36,10 @@ beforeEach(() => {
   jobs = shallowRef<Record<string, SetupJob>>({})
   startJob = vi.fn()
   mocks.useSetupJobs.mockReturnValue({
-    status, loading: shallowRef(false), startError: shallowRef(''), languages: shallowRef([]),
+    status, loading: shallowRef(false), startError: shallowRef(''),
     anyRunning: computed(() => Object.values(jobs.value).some((job) => job.status === 'running')),
     recheck: vi.fn(), startJob, job: (kind: string) => jobs.value[kind],
-    running: (kind: string) => jobs.value[kind]?.status === 'running', toggleLang: vi.fn(),
+    running: (kind: string) => jobs.value[kind]?.status === 'running',
   })
 })
 
@@ -53,6 +53,18 @@ function render() {
 }
 
 describe('Docker setup screen', () => {
+  it('continues past a running Docker installation without downloading images', async () => {
+    status.value.docker = { ...status.value.docker, installed: true, running: true }
+    status.value.sandbox = { python: { label: 'Python', ready: false } }
+    const wrapper = render()
+    expect(wrapper.text()).toContain('Thinkling prepares the Docker environment in the background')
+    expect(wrapper.find('[role="group"]').exists()).toBe(false)
+    const next = wrapper.findAll('button').find((item) => item.text() === 'Continue')!
+    await next.trigger('click')
+    expect(wrapper.get('h1').text()).toBe('Dictation')
+    expect(startJob).not.toHaveBeenCalled()
+  })
+
   it('starts installation from one button and keeps manual commands collapsed', async () => {
     const wrapper = render()
     expect(wrapper.text()).toContain('Windows may need a restart')

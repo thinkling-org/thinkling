@@ -167,7 +167,7 @@ const wrap = (fn) => async (req, res) => {
 async function ndjson(res, fn) {
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
   res.flushHeaders?.()
-  const send = (o) => !res.writableEnded && res.write(JSON.stringify(o) + '\n')
+  const send = (o) => !res.writableEnded && !res.destroyed && res.write(JSON.stringify(o) + '\n')
   try {
     const data = await fn((msg) => send({ type: 'progress', message: msg }))
     send({ type: 'done', data })
@@ -181,6 +181,11 @@ async function ndjson(res, fn) {
 routes.get('/api/sandbox/status', wrap(async (_req, res) => {
   res.set('Cache-Control', 'no-store')
   return { ...(await SB.dockerStatus()), envs: Object.fromEntries(Object.entries(SB.ENVS).map(([k, v]) => [k, v.label])) }
+}))
+
+routes.post('/api/sandbox/prepare', wrap(async (req) => {
+  await SB.ensureImage(req.body?.language)
+  return { ok: true }
 }))
 
 routes.post('/api/sandbox/open', (req, res) =>
