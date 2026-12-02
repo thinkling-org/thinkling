@@ -31,7 +31,7 @@ const POINT = {
   <div class="ex">
     <span class="kind label">{{ exercise.stage === 'practice' ? t('Guided practice · no grade') : t('Open question') }}</span>
     <Markdown tag="h1" fit-heading class="q" :src="exercise.prompt" />
-    <CodeBlock v-if="exercise.code" :code="exercise.code" :language="exercise.codeLanguage" />
+    <CodeBlock v-if="exercise.code" :code="exercise.code" :language="exercise.codeLanguage" :file-name="exercise.fileName" />
 
     <div class="group">
       <label :for="`a-${exercise.id}`" class="label">{{ t('Your answer') }}</label>

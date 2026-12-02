@@ -33,6 +33,23 @@ describe('task content from lesson data', () => {
     expect(wrapper.text()).not.toContain('sum()')
   })
 
+  it('uses the syntax of each file in a reference solution', async () => {
+    const wrapper = render({ solutionFiles: [
+      { path: 'resources/views/books.blade.php', content: '@if ($books)\n<p>{{ $books->count() }}</p>\n@endif' },
+      { path: 'src/BookList.jsx', content: 'const list = <strong>Books</strong>' },
+      { path: 'src/BookTitle.tsx', content: 'const title: string = "Books";\nconst heading = <h1>{title}</h1>' },
+    ] }, 'php')
+    await wrapper.setProps({ showSolution: true })
+
+    const [blade, jsx, tsx] = wrapper.findAll('.sol .cb')
+    expect(blade.get('.hljs-template-tag').text()).toBe('@if')
+    expect(blade.get('.hljs-variable').text()).toBe('$books')
+    expect(jsx.get('.hljs-keyword').text()).toBe('const')
+    expect(jsx.get('.hljs-name').text()).toBe('strong')
+    expect(tsx.get('.hljs-built_in').text()).toBe('string')
+    expect(tsx.get('.hljs-name').text()).toBe('h1')
+  })
+
   it('leaves out the standalone example, toolbox and environment instructions', () => {
     const wrapper = render({
       runtime: 'docker',

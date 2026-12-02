@@ -426,6 +426,7 @@ ${domain === 'machine-learning' ? '- Show how a change affects a metric or error
 
 ## Cards
 Follow the schema for each card type. Use an empty string or array for inapplicable fields that exist in that type.
+- Set "codeLanguage" to the syntax of the displayed code, including code inside visualizations. Use labels such as "tsx", "vue", "blade", "pgsql", "powershell", "dockerfile" or "dart" for those formats.
 ${assessment ? '' : `- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to ${guidedProject ? 14 : 8} lines of example code where useful, a brief explanation and 2–3 key points.\n`}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
 - "open": one question, a concise reference answer and a key point per criterion.
 ${design ? '' : `- "code": ${guidedProject ? '1–3 requirements tied to the learning goal' : '3–5 requirements'}. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.

@@ -541,6 +541,7 @@ h3 {
 .hljs-keyword,
 .hljs-built_in.hljs-keyword,
 .hljs-literal,
+.hljs-template-tag,
 .hljs-operator {
   color: #c4a7ff;
 }
@@ -571,6 +572,7 @@ h3 {
 .hljs-attr,
 .hljs-attribute,
 .hljs-property,
+.hljs-template-variable,
 .hljs-variable.language_ {
   color: #f07178;
 }

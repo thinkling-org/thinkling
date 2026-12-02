@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from '../lib/i18n.ts'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { highlightLines } from '../lib/markdown.ts'
+import { highlightLines, snippetLanguage } from '../lib/markdown.ts'
 import { play, playStep } from '../lib/sfx.ts'
 import Markdown from './Markdown.vue'
 import Icon from './Icon.vue'
@@ -20,7 +20,7 @@ const step = computed<TraceStep>(() => steps.value[i.value] || {})
 const prevStep = computed<TraceStep>(() => steps.value[i.value - 1] || { output: [] })
 const atEnd = computed(() => i.value >= steps.value.length - 1)
 const correct = computed(() => props.chosenIndex === props.exercise.correctIndex)
-const lines = computed(() => highlightLines(props.exercise.code, props.exercise.codeLanguage))
+const lines = computed(() => highlightLines(props.exercise.code, snippetLanguage(props.exercise.fileName, props.exercise.codeLanguage)))
 const output = computed(() =>
   (step.value.output || []).map((text, k) => ({ text, fresh: k >= (prevStep.value.output || []).length && i.value > 0 })),
 )

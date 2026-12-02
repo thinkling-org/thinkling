@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { firstSentence, highlight, highlightLines, normalizeLang, renderMarkdown } from '../../src/lib/markdown.ts'
+import { firstSentence, highlight, highlightLines, normalizeLang, renderMarkdown, snippetLanguage } from '../../src/lib/markdown.ts'
 import { markCodeTokens } from '../../src/lib/code-tokens.ts'
 import { activeTerm, closeCodeDefinitionSoon, glossaryEntry, keepCodeDefinitionOpen, linkCodeTerms, linkGlossaryTerms } from '../../src/lib/glossary.ts'
 
@@ -33,6 +33,32 @@ describe('Markdown rendering', () => {
     expect(lines[1]).toContain('hljs-comment')
     expect(lines.map((line) => dom(line).textContent)).toEqual(['/* first', 'second */', 'const x = 1;'])
     expect(highlightLines(null, '')).toEqual([''])
+  })
+
+  it.each([
+    ['pwsh', 'Write-Output "Hello"', '.hljs-built_in', 'Write-Output'],
+    ['dockerfile', 'FROM node:24', '.hljs-keyword', 'FROM'],
+    ['postgresql', "SELECT '42'::integer", '.hljs-type', 'integer'],
+    ['dart', 'void main() { print("Hello"); }', '.hljs-keyword', 'void'],
+    ['blade', '@if ($book)\n<h1>{{ $book->title }}</h1>\n@endif', '.hljs-template-tag', '@if'],
+  ])('highlights %s in Markdown fences', (language, source, selector, token) => {
+    const code = dom(renderMarkdown(`\`\`\`${language}\n${source}\n\`\`\``)).querySelector('pre code')!
+    expect(code.textContent).toBe(source)
+    expect(code.querySelector(selector)?.textContent).toBe(token)
+  })
+
+  it.each([
+    ['resources/views/reading.blade.php', 'php', 'blade'],
+    ['src/ReadingList.jsx', 'html', 'javascript'],
+    ['src/ReadingList.TSX', 'javascript', 'typescript'],
+    ['containers/Dockerfile.dev', 'bash', 'dockerfile'],
+    ['tools\\Setup.psd1', 'bash', 'powershell'],
+    ['compose.yaml', 'dockerfile', 'yaml'],
+    ['database/migration.sql', 'postgresql', 'postgresql'],
+    ['snippet.txt', 'dart', 'dart'],
+    ['example', 'vue', 'xml'],
+  ])('chooses the syntax for %s with a %s label', (fileName, label, expected) => {
+    expect(snippetLanguage(fileName, label)).toBe(expected)
   })
 
   it.each([[' TS ', 'typescript'], ['py', 'python'], ['c#', 'csharp'], ['c++', 'cpp'], ['golang', 'go'], ['shell', 'bash'], [undefined, '']])('normalizes %s', (input, expected) => {
