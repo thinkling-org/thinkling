@@ -43,7 +43,11 @@ export function firstSentence(md, max = 170) {
 
 export function normalizeLang(lang) {
   const l = String(lang || '').toLowerCase().trim()
-  const map = { js: 'javascript', ts: 'typescript', py: 'python', 'c#': 'csharp', cs: 'csharp', 'c++': 'cpp', golang: 'go', sh: 'bash', shell: 'bash' }
+  const map = {
+    js: 'javascript', ts: 'typescript', py: 'python', 'c#': 'csharp', cs: 'csharp', 'c++': 'cpp',
+    golang: 'go', sh: 'bash', shell: 'bash',
+    vue: 'xml', 'vue.js': 'xml', vuejs: 'xml',
+  }
   return map[l] || l
 }
 

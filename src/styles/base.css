@@ -546,7 +546,9 @@ h3 {
 }
 .hljs-title,
 .hljs-title.function_,
-.hljs-built_in {
+.hljs-built_in,
+.hljs-name,
+.hljs-selector-tag {
   color: #82aaff;
 }
 .hljs-string,
@@ -567,6 +569,7 @@ h3 {
   color: #ffcb6b;
 }
 .hljs-attr,
+.hljs-attribute,
 .hljs-property,
 .hljs-variable.language_ {
   color: #f07178;
