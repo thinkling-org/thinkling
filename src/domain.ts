@@ -5,9 +5,10 @@ export type LessonActivity = 'standard' | 'interactive' | 'dataset'
 export type LessonStatus = 'locked' | 'current' | 'done'
 export type ExerciseType = 'learn' | 'choice' | 'open' | 'code' | 'interactive'
 export type ExerciseStage = 'learn' | 'practice' | 'check' | 'challenge'
-import type { VueCheck } from './lib/vue-project.ts'
+import type { BrowserCheck } from './lib/project-checks.ts'
+import type { ProjectRecipe } from './lib/project-recipe.ts'
 
-export type Runtime = 'browser' | 'docker' | 'review' | 'vue'
+export type Runtime = 'browser' | 'docker' | 'review' | 'vue' | 'project'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 /** Subject area of a plan. It picks the sandbox image and the lesson rules; plans made before domains count as programming. */
 export type PlanDomain = 'programming' | 'machine-learning'
@@ -78,7 +79,8 @@ export interface PlanDescription {
   level: string
   levelSummary: string
   language: string
-  framework?: 'vue' | 'none'
+  framework?: string
+  project?: ProjectRecipe
   /** Missing in plans made before domains existed: programming. */
   domain?: PlanDomain
   durationWeeks: number
@@ -192,7 +194,7 @@ export interface Exercise {
   testFiles?: WorkspaceFile[]
   solutionFiles?: WorkspaceFile[]
   testCommand?: string
-  browserChecks?: VueCheck[]
+  browserChecks?: BrowserCheck[]
   runtime?: Runtime
   /** Docker sandbox image key when it differs from the code language, e.g. "python-ml". */
   environment?: string
@@ -309,6 +311,7 @@ export interface CachedLesson extends LessonContent {
   generatedAt: number
   format: number
   runtime?: Runtime
+  projectRecipe?: string
 }
 
 export interface ProviderPreference {

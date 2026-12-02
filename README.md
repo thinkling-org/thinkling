@@ -167,6 +167,10 @@ Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Express :3141  ──s
 
 ## Sandbox (Docker): a real editor and terminal
 
+For framework courses, the study plan can specify a project starter from npm or Composer. Thinkling
+prepares its dependencies once per plan and opens real project files in each exercise. Projects that
+build static web assets have a Chromium preview in the desktop app. PHP projects run local tests in Docker.
+
 When Docker is running, tasks in PHP, C++, Python, Go, Rust, Java, C#, Ruby and SQL (and optionally JS/TS) run in real
 containers. The code is in [server/sandbox.ts](server/sandbox.ts).
 

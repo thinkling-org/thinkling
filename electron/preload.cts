@@ -23,7 +23,7 @@ const projectPreview: DesktopProjectPreview = {
   open: (workspace) => ipcRenderer.invoke('project-preview:open', workspace),
   resize: (id, bounds) => ipcRenderer.invoke('project-preview:resize', id, bounds),
   run: (id, checks) => ipcRenderer.invoke('project-preview:run', id, checks),
-  verify: (files, checks) => ipcRenderer.invoke('project-preview:verify', files, checks),
+  verify: (files, checks, environment) => ipcRenderer.invoke('project-preview:verify', files, checks, environment),
   devTools: (id) => ipcRenderer.invoke('project-preview:devTools', id),
   close: (id) => ipcRenderer.invoke('project-preview:close', id),
 }

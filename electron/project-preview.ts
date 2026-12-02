@@ -2,11 +2,12 @@ import { BrowserWindow, ipcMain, session, WebContentsView } from 'electron'
 import type { Session, WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { PreviewBounds, ProjectRun } from '../src/lib/project-preview.ts'
-import { validVueChecks } from '../src/lib/vue-project.ts'
-import type { VueCheck } from '../src/lib/vue-project.ts'
+import { validBrowserChecks } from '../src/lib/project-checks.ts'
+import type { BrowserCheck } from '../src/lib/project-checks.ts'
 import type { TestRun, WorkspaceFile } from '../src/domain.ts'
+import { isProjectEnvironment, projectSourcePath } from '../src/lib/project-recipe.ts'
 import { servePreview } from './project-preview-server.ts'
-import { checkVueInBrowser } from './vue-browser-checks.ts'
+import { checkProjectInBrowser } from './browser-checks.ts'
 
 type PreviewServer = Awaited<ReturnType<typeof servePreview>>
 
@@ -52,7 +53,7 @@ function previewPreferences(isolated: Session) {
 const compileError = (error: string, unavailable = false): TestRun =>
   ({ results: [], compileError: error, exitCode: unavailable ? -1 : 1 })
 
-async function checkPublishedProject(server: PreviewServer, checks: VueCheck[]) {
+async function checkPublishedProject(server: PreviewServer, checks: BrowserCheck[]) {
   const connection = secureSession('thinkling-vue-verification', server)
   const window = new BrowserWindow({
     show: false, width: 900, height: 720,
@@ -60,7 +61,7 @@ async function checkPublishedProject(server: PreviewServer, checks: VueCheck[]) 
   })
   try {
     protectPage(window.webContents, server)
-    return await checkVueInBrowser(window.webContents, `${server.origin}/`, checks)
+    return await checkProjectInBrowser(window.webContents, `${server.origin}/`, checks)
   } finally {
     window.destroy()
     connection.close()
@@ -93,13 +94,13 @@ function createPreview(owner: BrowserWindow, workspace: string, server: PreviewS
       if (width > 0 && height > 0) view.setBounds({ x, y, width, height })
       view.setVisible(width > 0 && height > 0)
     },
-    async run(checks?: VueCheck[]): Promise<ProjectRun> {
+    async run(checks?: BrowserCheck[]): Promise<ProjectRun> {
       if (busy) throw new Error('Preview is building')
-      if (checks !== undefined && !validVueChecks(checks)) throw new Error('Invalid browser checks')
+      if (checks !== undefined && !validBrowserChecks(checks)) throw new Error('Invalid browser checks')
       busy = true
       try {
-        const { buildVueWorkspace } = await import('../server/sandbox.ts')
-        const build = await buildVueWorkspace(workspace)
+        const { buildProjectWorkspace } = await import('../server/sandbox.ts')
+        const build = await buildProjectWorkspace(workspace)
         if (closed) throw new Error('Preview is closed')
         if ('error' in build) return { rendered, run: compileError(build.error, build.unavailable) }
         server.publish(build.assets)
@@ -122,10 +123,10 @@ function createPreview(owner: BrowserWindow, workspace: string, server: PreviewS
 }
 
 function validateFiles(files: unknown): asserts files is WorkspaceFile[] {
-  if (!Array.isArray(files) || !files.length || files.length > 40 || files.some((file) =>
-    typeof file?.path !== 'string' || !/^(?:[\w][\w.-]*\/)*(?:[\w][\w.-]*|\.gitignore)$/.test(file.path)
-    || file.path.length > 160 || typeof file.content !== 'string' || file.content.length > 64_000)) {
-    throw new Error('Invalid Vue project')
+  if (!Array.isArray(files) || !files.length || files.length > 220 || files.some((file) =>
+    !projectSourcePath(file?.path) || typeof file.content !== 'string' || file.content.length > 500_000)
+    || files.reduce((total, file) => total + Buffer.byteLength(file.content), 0) > 4_000_000) {
+    throw new Error('Invalid project')
   }
 }
 
@@ -135,7 +136,7 @@ export function registerProjectPreview(owner: BrowserWindow, hostOrigin: string)
   let generation = 0
   let disposed = false
   let pendingCheck: Promise<unknown> = Promise.resolve()
-  function assess(server: PreviewServer, checks: VueCheck[]) {
+  function assess(server: PreviewServer, checks: BrowserCheck[]) {
     const result = pendingCheck.then(() => {
       if (disposed) throw new Error('Preview is closed')
       return checkPublishedProject(server, checks)
@@ -168,14 +169,16 @@ export function registerProjectPreview(owner: BrowserWindow, hostOrigin: string)
       }
     },
     resize: (id: unknown, bounds: PreviewBounds) => getPreview(id).resize(bounds),
-    run: (id: unknown, checks?: VueCheck[]) => getPreview(id).run(checks),
+    run: (id: unknown, checks?: BrowserCheck[]) => getPreview(id).run(checks),
     devTools: (id: unknown) => getPreview(id).devTools(),
     close(id: unknown) { if (active?.id === id) closeActive() },
-    async verify(files: unknown, checks: unknown) {
+    async verify(files: unknown, checks: unknown, environment?: unknown) {
       validateFiles(files)
-      if (!validVueChecks(checks)) throw new Error('Invalid browser checks')
-      const { buildVueSnapshot } = await import('../server/sandbox.ts')
-      const build = await buildVueSnapshot(files)
+      if (!validBrowserChecks(checks)) throw new Error('Invalid browser checks')
+      const selectedEnvironment = isProjectEnvironment(environment) ? environment : undefined
+      if (environment !== undefined && !selectedEnvironment) throw new Error('Invalid project environment')
+      const { buildProjectSnapshot } = await import('../server/sandbox.ts')
+      const build = await buildProjectSnapshot(files, selectedEnvironment)
       if ('error' in build) return compileError(build.error, build.unavailable)
       const server = await servePreview()
       try {

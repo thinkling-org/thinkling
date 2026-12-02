@@ -1,6 +1,7 @@
 // Client for the local Docker sandbox API.
 import { getJSON, requestStream } from './api.ts'
 import type { SandboxStatus, TestRun, WorkspaceEntry, WorkspaceFile } from '../domain.ts'
+import type { PreparedProject, ProjectRecipe } from './project-recipe.ts'
 
 async function post<T>(url: string, body: unknown, method = 'POST'): Promise<T> {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
@@ -24,6 +25,7 @@ const enc = encodeURIComponent
 export const sandbox = {
   status: () => getJSON<SandboxStatus>('/api/sandbox/status'),
   prepare: (language: string) => post<{ ok: boolean }>('/api/sandbox/prepare', { language }),
+  prepareProject: (recipe: ProjectRecipe, planId: number) => post<PreparedProject>('/api/sandbox/projects', { recipe, planId }),
   open: (wsId: string, language: string, files: WorkspaceFile[], { reset = false, onProgress }: { reset?: boolean; onProgress?: Progress } = {}) =>
     ndjson<{ env: string; scriptCommand?: string; files: WorkspaceEntry[] }>('/api/sandbox/open', { wsId, language, files, reset }, onProgress),
   files: (ws: string) => getJSON<WorkspaceEntry[]>(`/api/sandbox/${ws}/files`),

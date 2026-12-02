@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { t } from '../../lib/i18n.ts'
 import { projectT } from '../../lib/project-i18n.ts'
+import { usesProjectPreview } from '../../lib/project-exercise.ts'
+import { isProjectEnvironment } from '../../lib/project-recipe.ts'
 import { computed } from 'vue'
 import { firstSentence } from '../../lib/markdown.ts'
 import Icon from '../Icon.vue'
@@ -17,6 +19,7 @@ const props = defineProps({
   canCheck: Boolean,
   tracing: Boolean,
   nextStep: Boolean,
+  opensProjectEditor: Boolean,
   canSkipLearn: { type: Boolean, default: true },
 })
 const emit = defineEmits(['back', 'ask', 'check', 'dont-know', 'know-it', 'next', 'retry', 'skip', 'trace', 'solution'])
@@ -28,6 +31,17 @@ const isCode = computed(() => props.exercise.type === 'code')
 const isError = computed(() => props.result?.status === 'error')
 const isPractice = computed(() => props.exercise.stage === 'practice')
 const isChallenge = computed(() => props.exercise.stage === 'challenge')
+const learnAction = computed(() => {
+  if (props.nextStep) return t('Next step')
+  return props.opensProjectEditor ? t('Open editor') : t('Got it')
+})
+const checkLabel = computed(() => {
+  const { exercise, providerName } = props
+  if (usesProjectPreview(exercise.runtime)) return projectT('Check in Chromium')
+  if (isProjectEnvironment(exercise.environment) && exercise.testsStatus === 'verified') return t('Run tests')
+  if (isPractice.value) return t('Check practice answer')
+  return isCode.value ? t('Check with {0}', [providerName]) : t('Check')
+})
 
 const feedback = computed(() => {
   const { exercise, result } = props
@@ -129,7 +143,7 @@ function runSecondaryAction(id: string) {
       </template>
     </template>
 
-    <UiButton v-if="exercise.type === 'learn'" variant="green" size="lg" @click="emit('next')">{{ nextStep ? t('Next step') : t('Got it') }}</UiButton>
+    <UiButton v-if="exercise.type === 'learn'" variant="green" size="lg" @click="emit('next')">{{ learnAction }}</UiButton>
     <UiButton v-else-if="isError" variant="primary" @click="emit('retry')">{{ t('Try again') }}</UiButton>
     <template v-else-if="isPractice && result && !isError">
       <UiButton variant="green" size="lg" @click="emit('next')">{{ t('Continue') }}<Icon name="arrow-right" :size="18" /></UiButton>
@@ -137,7 +151,7 @@ function runSecondaryAction(id: string) {
     <template v-else-if="feedback.tone === 'idle'">
       <UiButton v-if="busy" variant="primary" size="lg" loading>{{ t('Checking…') }}</UiButton>
       <UiButton v-else :variant="!canCheck ? 'default' : isCode ? 'primary' : 'green'" size="lg" :disabled="!canCheck" @click="emit('check')">
-        {{ exercise.runtime === 'vue' ? projectT('Check in Chromium') : isPractice ? t('Check practice answer') : isCode ? t('Check with {0}', [providerName]) : t('Check') }}
+        {{ checkLabel }}
       </UiButton>
     </template>
     <template v-else-if="color">

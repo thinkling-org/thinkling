@@ -2,9 +2,9 @@
 import { onMounted, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { useDesktopUpdates } from '../../stores/updates.ts'
 import { projectT } from '../../lib/project-i18n.ts'
-import { copyVueChecks } from '../../lib/project-preview.ts'
+import { copyBrowserChecks } from '../../lib/project-preview.ts'
 import type { ProjectPreview } from '../../lib/project-preview.ts'
-import type { VueCheck } from '../../lib/vue-project.ts'
+import type { BrowserCheck } from '../../lib/project-checks.ts'
 import type { TestRun } from '../../domain.ts'
 import { UiButton, UiSpinner } from '../ui/index.ts'
 
@@ -36,7 +36,7 @@ function measure() {
   })
 }
 
-async function run(checks?: VueCheck[]): Promise<TestRun | null> {
+async function run(checks?: BrowserCheck[]): Promise<TestRun | null> {
   if (!bridge) return { results: [], exitCode: -1, compileError: projectT('Open the desktop app to preview the project and run browser checks.') }
   error.value = ''
   try {
@@ -48,7 +48,7 @@ async function run(checks?: VueCheck[]): Promise<TestRun | null> {
       }
       preview.value = opened
     }
-    const result = await bridge.run(preview.value.id, checks ? copyVueChecks(checks) : undefined)
+    const result = await bridge.run(preview.value.id, checks ? copyBrowserChecks(checks) : undefined)
     if (disposed) return null
     rendered.value = result.rendered
     error.value = result.run?.compileError || ''
@@ -101,7 +101,7 @@ defineExpose({ run })
     </div>
     <div ref="viewport" class="viewport">
       <span v-if="!bridge">{{ projectT('Open the desktop app to preview the project and run browser checks.') }}</span>
-      <span v-else-if="!rendered && busy" role="status"><UiSpinner size="sm" /> {{ projectT('Building the Vue project…') }}</span>
+      <span v-else-if="!rendered && busy" role="status"><UiSpinner size="sm" /> {{ projectT('Building the project…') }}</span>
     </div>
   </div>
 </template>

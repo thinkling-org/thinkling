@@ -27,6 +27,8 @@ import ExerciseSupport from '../components/exercises/ExerciseSupport.vue'
 import { UiButton, UiIconButton, UiProgress } from '../components/ui/index.ts'
 import { sandboxEnvironment } from '../lib/plan-domains.ts'
 import { VUE_ENVIRONMENT } from '../lib/vue-project.ts'
+import { usesProjectPreview } from '../lib/project-exercise.ts'
+import { isProjectEnvironment } from '../lib/project-recipe.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -39,6 +41,11 @@ const {
   load, regenerate, finish, commitTime,
 } = useLessonSession(lessonId)
 const providerName = computed(() => getAiProvider(app.settings.provider).shortName)
+const opensProjectEditor = computed(() => {
+  const following = exercises.value[exerciseIndex.value + 1]
+  return exercise.value?.type === 'learn' && following?.type === 'code'
+    && (usesProjectPreview(following.runtime) || isProjectEnvironment(following.environment))
+})
 
 const stage = useTemplateRef('stage')
 const codeEditor = useTemplateRef('codeEditor')
@@ -210,7 +217,7 @@ const dockerPrompt = shallowRef<'none' | 'new' | 'generated'>('none')
 async function begin() {
   await app.refreshStatus().catch(() => {})
   if (app.lessonNeedsDocker(lessonId.value)) {
-    dockerPrompt.value = app.lessonReady(lessonId.value) || sandboxEnvironment(app.plan) === VUE_ENVIRONMENT ? 'generated' : 'new'
+    dockerPrompt.value = app.lessonReady(lessonId.value) || app.plan?.project || sandboxEnvironment(app.plan) === VUE_ENVIRONMENT ? 'generated' : 'new'
     return
   }
   load(initialize)
@@ -372,6 +379,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
       :can-check="canCheck"
       :tracing="showTrace"
       :next-step="hasNextComparisonStep"
+      :opens-project-editor="opensProjectEditor"
       :can-skip-learn="!comparisonVariant || hasNextComparisonStep"
       @back="back"
       @ask="openAsk"

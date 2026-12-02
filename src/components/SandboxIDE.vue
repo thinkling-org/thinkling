@@ -19,7 +19,7 @@ import MlTraining from './sandbox/MlTraining.vue'
 import { trainingFromOutput } from '../lib/csv.ts'
 import type { PropType } from 'vue'
 import type { CodeIssue, TestRun, WorkspaceFile } from '../domain.ts'
-import type { VueCheck } from '../lib/vue-project.ts'
+import type { BrowserCheck } from '../lib/project-checks.ts'
 import { UiButton, UiSpinner, UiTabs } from './ui/index.ts'
 
 const props = defineProps({
@@ -35,7 +35,7 @@ const props = defineProps({
   providerName: { type: String, default: 'Claude' },
   envLabel: { type: String, default: '' },
   runLabel: { type: String, default: '' },
-  projectChecks: { type: Array as PropType<VueCheck[]>, default: undefined },
+  projectChecks: { type: Array as PropType<BrowserCheck[]>, default: undefined },
   previewCovered: Boolean,
 })
 const emit = defineEmits(['update:issues', 'run', 'submit'])
@@ -291,7 +291,7 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
           @refresh="refreshProject" />
         <div v-if="panel === 'tests'" class="list">
           <code v-if="testCommand" class="cmd">$ {{ testCommand }}</code>
-          <span v-if="testRunning" class="muted">{{ isProject ? projectT('Building the Vue project…') : t('Running in the container…') }}</span>
+          <span v-if="testRunning" class="muted">{{ isProject ? projectT('Building the project…') : t('Running in the container…') }}</span>
           <span v-else-if="!run" class="muted">{{ isProject ? projectT('Run browser checks') : t('Click “Run tests” or run them in the terminal.') }}</span>
           <template v-else>
             <TestDiagnosis :run="run" :code="diagnosisCode" />

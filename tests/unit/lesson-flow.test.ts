@@ -23,6 +23,14 @@ describe('guided lesson sequence', () => {
     expect(() => validateLessonFlow('code', intro, sequence())).not.toThrow()
   })
 
+  it('accepts a compact project lesson with two guided coding tasks and a coding check', () => {
+    const [learn, predict, complete, modify, , apply] = sequence()
+    const compact = [learn, complete, modify, apply]
+    expect(() => validateLessonFlow('code', intro, compact, { project: true })).not.toThrow()
+    expect(() => validateLessonFlow('code', intro, compact)).toThrow()
+    expect(() => validateLessonFlow('code', intro, [learn, predict, complete, apply], { project: true })).toThrow()
+  })
+
   it('accepts the shorter introduction with only the outcome list', () => {
     expect(() => validateLessonFlow('code', {
       outcomes: ['Use a function.'], relevance: intro.relevance, focus: intro.focus,

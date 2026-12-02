@@ -165,6 +165,10 @@ Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Express :3141  ──s
 
 ## Piaskownica (Docker): prawdziwy edytor i terminal
 
+W kursach frameworków plan może wskazać projekt startowy z npm lub Composera. Thinkling instaluje
+zależności raz na plan i otwiera rzeczywiste pliki projektu w każdym ćwiczeniu. Projekty budowane do
+statycznych zasobów WWW mają podgląd w Chromium w aplikacji desktopowej. Projekty PHP uruchamiają lokalne testy w Dockerze.
+
 Gdy działa Docker, zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL (a opcjonalnie też JS/TS) wykonują się w prawdziwych kontenerach. Kod jest w [server/sandbox.ts](server/sandbox.ts).
 
 - **Workspace:** każde zadanie ma własny katalog `data/workspaces/<id>`, podmontowany w kontenerze jako `/workspace`. Edytor Monaco z drzewem plików zapisuje zmiany prosto na dysk.

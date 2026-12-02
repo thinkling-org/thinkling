@@ -11,7 +11,9 @@ import { envFor } from './sandbox.ts'
 import { languageName } from '../src/lib/languages.ts'
 import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
 import { ACTIVITY_TYPES, DATASET_FILE, includePlannedActivity, plannedActivity } from './lesson-activities.ts'
-import { VUE_CHECK_ACTIONS } from '../src/lib/vue-project.ts'
+import { BROWSER_CHECK_ACTIONS } from '../src/lib/project-checks.ts'
+import { PROJECT_LESSON_CARDS } from '../src/lib/project-exercise.ts'
+import { PROJECT_TOOLCHAINS, type PreparedProject, type ProjectRecipe } from '../src/lib/project-recipe.ts'
 import type { CodeTrace, Exercise, ExerciseStage, LessonActivity, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 
 const LANGUAGES = [
@@ -46,7 +48,15 @@ const planSchema = (blocks: readonly BlockSpec[]) => obj({
   level: str,
   levelSummary: str,
   language: { type: 'string', enum: LANGUAGES },
-  framework: { type: 'string', enum: ['none', 'vue'] },
+  framework: str,
+  project: obj({
+    toolchain: { type: 'string', enum: ['none', ...PROJECT_TOOLCHAINS] },
+    initializer: str,
+    version: str,
+    options: arr(str),
+    buildScript: str,
+    outputDirectory: str,
+  }),
   domain: { type: 'string', enum: PLAN_DOMAINS },
   durationWeeks: int,
   weakSpots: arr(str),
@@ -80,8 +90,7 @@ function planRules(blocks: readonly BlockSpec[]) {
 - "title": memorable, at most 6 words. "summary": 1–2 sentences. "goal": 1 sentence, at most 20 words.
 - Assess the learner's level. Set "level" to one of "Junior", "Mid", "Senior", or "Lead", and "levelSummary" to 1–2 sentences about their main gaps.
 - "weakSpots": up to 6 short topics reported by the learner or evident from their description. Use [] if there is no evidence.
-- Use 4–8 modules with 5–8 lessons each. Order modules from fundamentals to advanced topics. "week" is a 1-based week number.
-- Set a "durationWeeks" that is realistic given the daily time budget.
+- Group lessons around concrete milestones. Choose the number of modules and lessons from the goal, the learner's prior knowledge and daily time budget. Order prerequisites before the first task or assessment that needs them. "week" is a 1-based week number. Set a realistic "durationWeeks".
 - Each lesson has a "kind":
   - "theory": a concept explained with an example, guided practice, and a check for understanding.
   - "output": demonstrate a mechanism, guide practice, then ask the learner to predict the behavior of similar code.
@@ -90,13 +99,17 @@ function planRules(blocks: readonly BlockSpec[]) {
   - "design": a design decision without code, such as architecture, load estimation, databases, caches, queues, rate limits, or fault tolerance. Use a diagram or simulation, guided practice, and a trade-off discussion.
   - "test": a module assessment. This is always the last lesson of each module.
 - Choose "kind" based on the skill, not the plan's programming language. Use "code" and "output" only for reading or writing code, such as implementing a token bucket or an idempotent consumer. Use "design" or "theory" for estimation, architecture, trade-offs, and failure behavior, even if the learner requests coding tasks. Most lessons in a system design plan should use these two kinds.
-- "focus": one sentence about a concrete skill the learner will acquire or reinforce.
+- "focus": one sentence naming the mechanism the learner will understand or use and the observable result that demonstrates it.
 - "activity": choose the main practice for the skill. Use "interactive" when the learner should solve a task in a gradable block; use "dataset" for hands-on CSV work in "code", "mixed" or "test" lessons. Use "standard" for questions, explanations and other code tasks. Vary activities by what the learner needs to do.
 - "blocks": 0–2 relevant blocks from the catalog. For "interactive", include at least one gradable block: ${exerciseBlocks(blocks).map(({ id }) => id).join(', ')}. For "test", choose only blocks the learner can solve. Use [] when no block fits.
 ${blockCatalog(blocks)}
 - Make lesson titles brief and specific (2–5 words).
 - "language": the plan's main programming language for the editor and coding lessons.
-- "framework": use "vue" if learners will build apps with Vue in this plan, otherwise "none". For a Vue plan set "language" to JavaScript or TypeScript. Make the first lesson a "code" lesson that changes a real Vue component and observes the result. Introduce JavaScript prerequisites in context. Use "code" or "mixed" for further hands-on Vue lessons and "standard" for their activity.
+- "framework": the actual framework name if it is a learning goal, otherwise "none". Begin in a working project and show how its main pieces fit together. Use a quick edit to orient the learner, then exercise a mechanism specific to the framework in the first lesson. For Vue, introduce a small single-file component with its template, script setup and scoped styles, then display a value from the script using interpolation. For a server framework, the equivalent could be tracing a request to a route and changing its response. Teach language prerequisites and brief refreshers where the project uses them.
+- For a project curriculum, make each module add an identifiable behavior to the same project theme. Specify the feature the final check combines from already taught topics. Keep incidental setup and test instrumentation out of learning goals unless explicitly requested. Each exercise opens a prepared snapshot and automatic browser checks operate within one page load, so describe reloads or other unsupported interactions as manual demonstrations.
+- "project": choose one official starter that can serve the entire course. For a framework installed through an npm create initializer with a static build, pick "npm". Supply its initializer name without the create- prefix, version ("latest" or a numeric version), an array of non-interactive CLI options, the npm build script name, and its relative output directory containing index.html. Example for Vue: initializer "vite", options ["--template","vue","--no-interactive"], buildScript "build", outputDirectory "dist".
+- For a PHP project with a Packagist starter, pick "composer". Supply its vendor/package initializer and version (for example "laravel/laravel" and "latest"). Set options to [] and buildScript and outputDirectory to "". Exercises run PHP and local checks in the project directory.
+- For a language course, a theory course, or a stack without one of these supported starter workflows, use toolchain "none", options [], and empty strings for the other project fields. Use "standard" activity for project work.
 - "domain": "machine-learning" when the plan is mainly about machine learning: training and evaluating models, neural networks, data science modelling. Then set "language" to "python". Otherwise "programming".
 - Machine learning plans pair intuition with code from the first module. Include an early "code" lesson where the learner loads and inspects a bundled CSV, with "activity": "dataset". If working with datasets is a main goal, put it first in new plans. Choose dataset practice for preprocessing or training and interactive practice for manipulating models or metrics when a block fits.
 - Use seniority and experience to set the pace. Infer concept familiarity from the learner's own description. Draw examples from their known languages, tools, and work situations.
@@ -204,6 +217,7 @@ ${JSON.stringify(slim, null, 1)}
 
 ## Learner feedback
 ${feedback}
+Preserve the existing project setup when the learning technology stays the same.
 
 ${planRules(blocks)}
 Return the complete revised plan.`,
@@ -216,7 +230,7 @@ const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum
 const fileArr = arr(obj({ path: str, content: str }))
 const vueChecks = arr(obj({
   name: str,
-  steps: arr(obj({ action: enumString(...VUE_CHECK_ACTIONS), selector: str, value: str })),
+  steps: arr(obj({ action: enumString(...BROWSER_CHECK_ACTIONS), selector: str, value: str })),
 }))
 
 function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
@@ -241,7 +255,7 @@ function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime
     title: str, codeLanguage: str, requirements: arr(str), expectedOutput: str, fileName: str, ...feedback,
     syntax: arr(obj({ title: str, code: str, explanation: str })),
     ...(activity === 'dataset' && { usesDataset: bool }),
-    ...(runtime === 'vue'
+    ...(runtime === 'vue' || runtime === 'project'
       ? { files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks }
       : runtime === 'docker'
       ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
@@ -281,7 +295,15 @@ const CHECK_BY_KIND = {
 
 const RUNNABLE = ['javascript', 'typescript']
 
-function codeRules(lang: string, runtime?: Runtime, environment = lang) {
+function codeRules(lang: string, runtime?: Runtime, environment = lang, project?: ProjectRecipe) {
+  if (runtime === 'project') return `
+- This is a runnable project. Use actual framework source files and visible changes in its output.
+- "files": complete contents of just the starter files that differ from the supplied project. "fileName": exact learner-editable path from "files". "solutionFiles": complete contents of the changed solution files. Keep the starter manifest, lockfile, build script and installed dependencies intact. Source must build offline and any assets must be local.
+- "browserChecks": 2–4 deterministic browser checks. Each { name, steps } starts on a fresh page with cleared storage. Use click, fill, submit, expectText, expectValue, expectCount and expectVisible. There is no reload step. Prefer semantic selectors or stable selectors already in the project. Supply any test hooks in the starter. Assert the behavior in the learning goal and use expectVisible when visibility matters. Use an empty value for click, submit and expectVisible. Every check needs an assertion. Compile both versions; the starter fails at least one assertion and the reference passes all checks.`
+  if (project?.toolchain === 'composer' && runtime === 'docker') return `
+- Use the real PHP starter and its installed Composer dependencies in /workspace. Base the exercise on framework behavior such as resolving a route, rendering a view, validating input, or returning a response.
+- "files": complete contents of only the changed starter files. "fileName": exact learner-editable path from "files". "solutionFiles": complete contents of only the changed solution files. Keep the Composer manifest and lockfile intact. Use local or in-memory test data and supply any configuration the exercise needs.
+- "testFiles": a small PHP harness under tests/ (for example bootstrap the app and send a request through its HTTP kernel). "testCommand": one command such as php tests/check.php. Print PASS <name> or FAIL <name> :: <reason> for each check; exit 0 only when all pass. Starter files must run and fail at least one check; the reference must pass all checks.`
   if (runtime === 'vue') return `
 - All code tasks run in an offline Vue 3 + Vite project with Vue Router and Pinia installed. Use real Single-File Components, Composition API and <script setup>.
 - "files": include src/App.vue as a complete, compiling component and any other needed source files under src/ (for example src/components/Item.vue or src/composables/useItems.js). Thinkling supplies package.json, vite.config.mjs, index.html and a default src/main.js mounting App.vue. Include your own src/main.js if a router or Pinia needs to be installed. Use JavaScript or TypeScript as appropriate. Omit external requests and CDN assets.
@@ -320,19 +342,22 @@ function clip(text: string | undefined, limit: number) {
   return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
 }
 
-export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots, runtime }: {
+export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots, runtime, project }: {
   profile: Profile
   plan: Plan
   moduleIndex: number
   lessonIndex: number
   weakSpots?: string[]
   runtime?: Runtime
+  project?: PreparedProject
 }) {
   const mod = plan.modules[moduleIndex]
   const lesson = mod.lessons[lessonIndex]
   const lang = plan.language || 'javascript'
   const domain = planDomain(plan)
   const assessment = lesson.kind === 'test'
+  const projectLesson = !!project || runtime === 'vue' || runtime === 'project'
+  const guidedProject = projectLesson && (lesson.kind === 'code' || lesson.kind === 'mixed')
   const design = lesson.kind === 'design'
   const fallback = domain === 'machine-learning' && !assessment
     ? ['linear-regression', 'gradient-descent']
@@ -367,17 +392,37 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
   const completed = (assessment ? [mod] : plan.modules.slice(0, moduleIndex + 1))
     .flatMap((m) => m.lessons.slice(0, m === mod ? lessonIndex : undefined).filter((l) => l.status === 'done'))
   const earlier = completed.slice(assessment ? -8 : -4).map((l) => clip(l.focus || l.title, 120)).filter(Boolean)
+  const upcoming = guidedProject ? mod.lessons.slice(lessonIndex + 1, lessonIndex + 3).map((l) => clip(l.focus || l.title, 120)).filter(Boolean) : []
   const gaps = (weakSpots || []).slice(0, 4).map((spot) => clip(spot, 100)).filter(Boolean)
   const sequence = assessment
-    ? 'Use 4–6 check exercises on completed topics in this module. Mix the available exercise types to match the skill. Use code only for coding skills.'
-      + (runtime === 'vue' ? ' Include at least one runnable Vue project as a code check.' : '')
-    : `Use 7–9 cards in order:
+    ? projectLesson
+      ? 'Use 2–4 checks on skills already taught in this module. Include a runnable coding task that brings those skills together in one feature. Use any other checks for distinct decisions or misconceptions.'
+      : 'Use 4–6 check exercises on completed topics in this module. Mix the available exercise types to match the skill. Use code only for coding skills.'
+    : guidedProject
+      ? `Use ${PROJECT_LESSON_CARDS.min}–${PROJECT_LESSON_CARDS.max} cards in order:
+1. A worked example showing how the framework mechanism produces an observable result.
+2. At least ${PROJECT_LESSON_CARDS.minPractice} guided coding tasks in the running project. First complete a small part, then adapt it to a new case.
+3. An independent runnable coding check that applies the same mechanism to a different case.
+Use the shortest sequence that teaches the skill. Add a prediction or explanation only when it addresses a different misconception.`
+      : `Use 7–9 cards in order:
 1. One or two learn cards with a worked example and the syntax needed to reproduce it.
 2. At least three practice cards, usually four. Predict, complete one gap, modify and explain. Include at least one productive task (${productive}).
 3. One or two checks on the same mechanism with less scaffolding: ${CHECK_BY_KIND[lesson.kind] || CHECK_BY_KIND.mixed}. Use familiar syntax.
 4. Optional final choice challenge on a demonstrated mechanism.
-${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}
-${runtime === 'vue' && ['code', 'mixed'].includes(lesson.kind) ? 'Include two runnable Vue project practice cards and at least one runnable Vue project code check. The first practice task uses the actual Vue mechanism.' : ''}`
+${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}`
+  const projectTeaching = projectLesson
+    ? `\n## Teaching in the project
+- Center the explanation, practice, quiz and independent check on the framework behavior in the lesson focus. A static content edit can orient the learner in the first example. Then show what the framework contributes to the result, such as a script value rendered by a Vue template or a route mapped to a server response.
+- A "learn" card is a read-only worked example. Introduce what to look at in the displayed snippet, explain how it works, and state what it would produce. Give the learner enough context to read the example on this screen. Do not ask them to open, edit or save files, enter commands, or operate the preview on a knowledge card.
+- Each "code" card opens a separate workspace in the editor with the earlier features the task needs. Put instructions for editing and running the project on these cards only. Build each starter so the learner can begin at the stated task without copying the previous example.
+- Keep test IDs, selectors, fixture names and test harness details out of learner-facing prompts, requirements, quiz answers and flashcards unless they are an explicit learning goal. Describe the effect the learner should see.
+- Leave build status and test verification status to the app. ${runtime === 'project' || runtime === 'vue' ? 'On code cards, use the Build preview action when the learner needs to see an edit. Saving alone does not rebuild the preview.' : 'On code cards, use the actual run or test command when directing the learner to verify a result.'}
+`
+    : ''
+  const starterContext = project
+    ? `\nProject starter (${plan.framework || plan.project?.initializer}):\nPaths: ${project.files.slice(0, 100).map(({ path }) => path).join(', ')}\n${fmtFiles(project.files
+      .filter(({ path, content }) => content.length <= 3000 && /^(package\.json|composer\.json|bootstrap\/app\.php|routes\/web\.php|src\/(?:App|main)\.[\w]+)$/.test(path)).slice(0, 6))}`
+    : ''
 
   return {
     schema: lessonSchema(blocks, lesson.kind, runtime, activity),
@@ -388,18 +433,18 @@ ${runtime === 'vue' && ['code', 'mixed'].includes(lesson.kind) ? 'Include two ru
 ${sequence}${activityRules}
 
 ## Introduction and teaching
-- "summary": 1–2 sentences introducing a practical problem. "outcomes": 3 short skills in the form used after “learn to”. "relevance": link to the learner's goal. "focus": what to watch without revealing the answer.
+- "summary": 1–2 sentences introducing a practical problem. "outcomes": ${guidedProject ? '1–3 short skills actually taught in the cards' : '3 short skills'} in the form used after “learn to”. "relevance": link to the learner's goal. "focus": what to watch without revealing the answer.
 - "hero": 3–6 short literal values or operations in left-to-right order, or []. Use very short labels, empty for symbols.
 - Use the learner's stated experience. Explain unfamiliar concepts at first use regardless of seniority. Use "prerequisites" for terms needing a brief explanation and a simpler example.
 - Use small, distinct practice variants, with an explanation and 2–3 progressive hints for practice and checks. Keep reminders usable in checks. Save subtleties for a challenge.
-${domain === 'machine-learning' ? '- Show how a change affects a metric or errors. Explain new metrics and hyperparameters with concrete values. Use deterministic scikit-learn workflows.\n' : ''}
+${domain === 'machine-learning' ? '- Show how a change affects a metric or errors. Explain new metrics and hyperparameters with concrete values. Use deterministic scikit-learn workflows.\n' : ''}${projectTeaching}
 
 ## Cards
 Follow the schema for each card type. Use an empty string or array for inapplicable fields that exist in that type.
-${assessment ? '' : '- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to 8 lines of example code where useful, a brief explanation and 2–3 key points.\n'}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
+${assessment ? '' : `- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to ${guidedProject ? 14 : 8} lines of example code where useful, a brief explanation and 2–3 key points.\n`}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
 - "open": one question, a concise reference answer and a key point per criterion.
-${design ? '' : `- "code": 3–5 requirements. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
-${codeRules(lang, runtime, sandboxEnvironment(plan))}\n`}${visualization}${interaction}
+${design ? '' : `- "code": ${guidedProject ? '1–3 requirements tied to the learning goal' : '3–5 requirements'}. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
+${codeRules(lang, runtime, sandboxEnvironment(plan), project ? plan.project : undefined)}\n`}${visualization}${interaction}
 - Give 2–4 concise flashcards for the key concepts.
 
 ## Context
@@ -409,7 +454,7 @@ Daily time: ${profile.minutesPerDay} min. Style: ${STYLE_LABEL[profile.style] ||
 Goal: ${clip(plan.goal, 240)}
 ${gaps.length ? `Gaps: ${gaps.join('; ')}\n` : ''}Module: ${clip(mod.title, 100)} — ${clip(mod.description, 220)}
 Lesson: ${clip(lesson.title, 100)} (${lesson.kind}, ${lang}). Focus: ${clip(lesson.focus, 240)}
-${earlier.length ? `Completed topics: ${earlier.join('; ')}` : ''}`.trimEnd(),
+${earlier.length ? `Completed topics: ${earlier.join('; ')}\n` : ''}${upcoming.length ? `Upcoming topics to leave for later lessons: ${upcoming.join('; ')}\n` : ''}${starterContext}`.trimEnd(),
   }
 }
 
@@ -444,23 +489,24 @@ export function fixTestsTask({ exercise, language, solutionRun, starterRun, runt
   runtime?: Runtime
 }) {
   const lang = language || exercise.codeLanguage || 'javascript'
-  if (runtime === 'vue') {
+  if (runtime === 'vue' || runtime === 'project') {
+    const vue = runtime === 'vue'
     return {
       schema: obj({ files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks, note: str }),
-      prompt: `Repair this Vue exercise using the actual Chromium test output. Preserve requirements and make the starter compile while failing a check. Make the reference solution pass all checks.
+      prompt: `Repair this project exercise using the actual Chromium test output. Preserve requirements and make the starter compile while failing a check. Make the reference solution pass all checks.
 
 ${exercise.prompt}
 ${(exercise.requirements || []).join('\n')}
 
 Starter source files:
-${fmtFiles(exercise.files?.filter(({ path }) => path.startsWith('src/')))}
+${fmtFiles(exercise.files?.filter(({ path }) => vue ? path.startsWith('src/') : path === exercise.fileName))}
 Solution changes:
 ${fmtFiles(exercise.solutionFiles)}
 Browser checks: ${JSON.stringify(exercise.browserChecks)}
 Starter run: ${fmtRun(starterRun)}
 Solution run: ${fmtRun(solutionRun)}
-Return the corrected source files under src/, solution changes and browser checks.
-${codeRules(lang, 'vue')}`,
+Return corrected source files, solution changes and browser checks.
+${codeRules(lang, runtime)}`,
     }
   }
   if (runtime === 'docker') {
@@ -496,7 +542,7 @@ ${fmtRun(starterRun)}
 ## Repair
 Find and fix the cause, such as a compile error, incorrect path or command, wrong expected value, missing PASS/FAIL output, or an unavailable dependency. Preserve the explicit requirements, including any required module path. The container has no network. Return complete "files", "testFiles", "solutionFiles" and "testCommand". In "note", summarize the fix in one sentence.
 ${exercise.datasetFile ? `Keep the attached "${exercise.datasetFile}" unchanged. It is restored automatically, so omit it from output file arrays.\n` : ''}
-${codeRules(lang, 'docker', exercise.environment || lang)}`,
+${codeRules(lang, 'docker', exercise.environment || lang, envFor(exercise.environment)?.project)}`,
     }
   }
   return {

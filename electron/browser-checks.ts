@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
 import type { WebContents } from 'electron'
-import type { VueCheck, VueCheckStep } from '../src/lib/vue-project.ts'
+import type { BrowserCheck, BrowserCheckStep } from '../src/lib/project-checks.ts'
 import type { TestRun } from '../src/domain.ts'
 
-async function browserStep(step: VueCheckStep): Promise<string | null> {
+async function browserStep(step: BrowserCheckStep): Promise<string | null> {
   const element = document.querySelector(step.selector)
   const visible = (el: Element | null) => el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   const actual = (value: string) => value === step.value ? null : `${step.selector}: ${JSON.stringify(value)} ≠ ${JSON.stringify(step.value)}`
@@ -33,7 +33,7 @@ async function browserStep(step: VueCheckStep): Promise<string | null> {
   return null
 }
 
-export async function checkVueInBrowser(page: WebContents, address: string, checks: VueCheck[]): Promise<TestRun> {
+export async function checkProjectInBrowser(page: WebContents, address: string, checks: BrowserCheck[]): Promise<TestRun> {
   const results: TestRun['results'] = []
   for (const { name, steps } of checks) {
     let timer: ReturnType<typeof setTimeout>

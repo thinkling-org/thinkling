@@ -26,6 +26,7 @@ fs.writeFileSync(state, JSON.stringify({
 Object.assign(process.env, { THINKLING_DATA: data, CLAUDE_BIN: shim, E2E_RESPONSES: responses, E2E_CALLS: calls })
 app.setPath('userData', dataRoot)
 app.getAppPath = () => appPath
+app.getVersion = () => require(path.join(appPath, 'package.json')).version
 dialog.showErrorBox = (title, message) => { console.error(title, message); app.exit(1) }
 
 const label = '<script setup>defineProps({ total: Number })</script>\n<template><output data-total>{{ total }}</output></template>\n'
@@ -70,6 +71,8 @@ fs.writeFileSync(responses, JSON.stringify({
   plan: { data: {
     title: 'Vue in Practice', summary: 'Build working Vue components.', goal: 'Build real Vue apps.',
     level: 'Junior', levelSummary: 'Practice reactive state.', language: 'javascript', framework: 'vue', domain: 'programming',
+    project: { toolchain: 'npm', initializer: 'vite', version: 'latest',
+      options: ['--template', 'vue', '--no-interactive'], buildScript: 'build', outputDirectory: 'dist' },
     durationWeeks: 1, weakSpots: [], modules: [{
       title: 'Vue components', week: 1, description: 'Build and connect components.',
       lessons: [{ title: 'Reactive labels', kind: 'code', focus: 'Update the UI after user input.', activity: 'standard', blocks: [] }],
@@ -126,13 +129,16 @@ app.whenReady().then(async () => {
   await click('button[aria-label*="Reactive labels"]')
   await clickText('Start +20 XP')
   await clickText('Start learning', 180_000)
-  await clickText('Got it')
+  await clickText('Open editor')
   await waitFor(() => exists('.tree button[title="package.json"]'), 'project tree')
-  for (const file of ['package.json', 'vite.config.mjs', 'index.html', 'src/main.js', 'src/App.vue', 'src/components/TotalLabel.vue', 'tests/browser-checks.json']) {
+  await waitFor(() => exists('.tree button[title="src/App.vue"]'), 'active source folder')
+  await click('.tree button[title="src/components"]')
+  await click('.tree button[title="tests"]')
+  for (const file of ['package.json', 'vite.config.js', 'index.html', 'src/main.js', 'src/App.vue', 'src/components/TotalLabel.vue', 'tests/browser-checks.json']) {
     assert.equal(await exists(`.tree button[title="${file}"]`), true, file)
   }
   const lesson = Object.values(saved().lessons)[0]
-  assert.equal(lesson.runtime, 'vue')
+  assert.equal(lesson.runtime, 'project')
   assert.equal(lesson.exercises.find((card) => card.type === 'code').testsStatus, 'verified')
   const address = await waitFor(() => ui('document.querySelector(".project-preview .address")?.textContent?.startsWith("http://") && document.querySelector(".project-preview .address").textContent'), 'preview address')
   const preview = await waitFor(() => webContents.getAllWebContents().find((contents) => contents.getURL() === address), 'Vite preview', 60_000)
@@ -172,7 +178,7 @@ app.whenReady().then(async () => {
   assert.equal(fs.readFileSync(path.join(workspace, 'src/components/TotalLabel.vue'), 'utf8'), label)
   page.reload()
   await clickText('Start learning', 30_000)
-  await clickText('Got it')
+  await clickText('Open editor')
   await waitFor(() => exists('.tree [title="src/App.vue"][aria-current="true"]'), 'reopened project files')
   await clickText('Check in Chromium')
   await waitFor(() => ui('document.body.textContent.includes("This part works")'), 'reopened draft passes', 60_000)

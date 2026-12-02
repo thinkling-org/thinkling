@@ -188,6 +188,8 @@ routes.post('/api/sandbox/prepare', wrap(async (req) => {
   return { ok: true }
 }))
 
+routes.post('/api/sandbox/projects', wrap((req) => SB.prepareProject(req.body?.recipe, req.body?.planId)))
+
 routes.post('/api/sandbox/open', (req, res) =>
   ndjson(res, async (progress) => {
     const { wsId, language, files, reset } = req.body || {}

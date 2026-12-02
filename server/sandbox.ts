@@ -15,12 +15,16 @@ import { readRunArtifacts } from './run-artifacts.ts'
 import type { WebSocket } from 'ws'
 import type { RunArtifacts, WorkspaceFile } from '../src/domain.ts'
 import { ML_SANDBOX_ENVIRONMENT } from '../src/lib/plan-domains.ts'
-import { readVueAssets } from './vue-preview-project.ts'
-import type { VueBuild } from './vue-preview-project.ts'
+import { readProjectAssets } from './project-assets.ts'
+import type { ProjectBuild } from './project-assets.ts'
 import { VUE_ENVIRONMENT, vueBuildDependencies, vueDependencies } from '../src/lib/vue-project.ts'
+import { isProjectEnvironment, projectRecipe, type PreparedProject, type ProjectRecipe } from '../src/lib/project-recipe.ts'
+import { PROJECT_STARTER, projectDockerfile, readProjectStarter } from './project-runtime.ts'
+import { mergeFiles } from '../src/lib/workspace-files.ts'
 
 const DATA_DIR = path.resolve(dataDirectory())
 const WS_ROOT = path.join(DATA_DIR, 'workspaces')
+const PROJECT_ROOT = path.join(DATA_DIR, 'project-environments')
 fs.mkdirSync(WS_ROOT, { recursive: true })
 
 // The endpoint can change when Docker is installed or started. See reconnectDocker().
@@ -78,6 +82,7 @@ interface SandboxEnvironment {
   scriptCommand?: string
   /** Exercise authoring guidance for tools and libraries installed in this image. */
   codeInstructions?: string
+  project?: ProjectRecipe
 }
 
 type Progress = (message: string) => void
@@ -189,7 +194,71 @@ ${COMMON}`,
 
 export function envFor(lang: string) {
   const key = String(lang || '').toLowerCase()
-  return Object.hasOwn(ENVS, key) ? ENVS[key] : null
+  if (Object.hasOwn(ENVS, key)) return ENVS[key]
+  if (!isProjectEnvironment(key)) return null
+  try {
+    const recipe = projectRecipe(JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, key, 'recipe.json'), 'utf8')))
+    return recipe ? projectEnvironment(key, recipe) : null
+  } catch {
+    return null
+  }
+}
+
+function projectEnvironment(key: string, recipe: ProjectRecipe): SandboxEnvironment {
+  return {
+    label: recipe.initializer,
+    image: `thinkling/${key}:1`,
+    dockerfile: projectDockerfile(recipe, COMMON, key),
+    testExample: recipe.toolchain === 'composer' ? 'php tests/check.php' : `npm run ${recipe.buildScript}`,
+    project: recipe,
+  }
+}
+
+function dependencyMount(environment: string) {
+  return { Type: 'volume' as const, Source: `thinkling-${environment}-vendor`, Target: '/workspace/vendor', ReadOnly: true }
+}
+
+const preparingProjects = new Map<string, Promise<PreparedProject>>()
+
+export function prepareProject(raw: unknown, planId: unknown): Promise<PreparedProject> {
+  const recipe = projectRecipe(raw)
+  if (!recipe || typeof planId !== 'number' || !Number.isSafeInteger(planId) || planId < 1) {
+    return Promise.reject(new Error(t('Invalid format')))
+  }
+  const digest = createHash('sha256').update(JSON.stringify({ planId, recipe, uid: SANDBOX_UID, gid: SANDBOX_GID, version: 1 })).digest('hex')
+  const environment = `project-${digest.slice(0, 32)}`
+  const pending = preparingProjects.get(environment)
+  if (pending) return pending
+  const dir = path.join(PROJECT_ROOT, environment)
+  const preparing = (async () => {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'recipe.json'), JSON.stringify(recipe))
+    const env = await ensureImage(environment)
+    const starterFile = path.join(dir, 'starter.json')
+    if (fs.existsSync(starterFile)) {
+      return { environment, files: JSON.parse(fs.readFileSync(starterFile, 'utf8')) as WorkspaceFile[] }
+    }
+    const container = await docker.createContainer({
+      Image: env.image,
+      Cmd: ['true'],
+      HostConfig: {
+        NetworkMode: 'none',
+        ...(recipe.toolchain === 'composer' && { Mounts: [dependencyMount(environment)] }),
+      },
+    })
+    try {
+      const files = await readProjectStarter(await container.getArchive({ path: PROJECT_STARTER }))
+      const manifest = recipe.toolchain === 'npm' ? 'package.json' : 'composer.json'
+      if (!files.some((file) => file.path === manifest)) throw new Error(t('Invalid format'))
+      fs.writeFileSync(`${starterFile}.tmp`, JSON.stringify(files))
+      fs.renameSync(`${starterFile}.tmp`, starterFile)
+      return { environment, files }
+    } finally {
+      await container.remove().catch(() => {})
+    }
+  })().finally(() => preparingProjects.delete(environment))
+  preparingProjects.set(environment, preparing)
+  return preparing
 }
 
 // --------------------------------------------------------------- status / obrazy
@@ -311,12 +380,15 @@ function resolveInWs(wsId, rel) {
 /** Write workspace files. Clear the directory first when reset is enabled. */
 export function seedWorkspace(wsId: string, files: WorkspaceFile[], { lang, reset = false }: { lang?: string; reset?: boolean } = {}) {
   const dir = wsDir(wsId)
-  if (reset) fs.rmSync(dir, { recursive: true, force: true })
   const fresh = !fs.existsSync(dir)
-  fs.mkdirSync(dir, { recursive: true })
+  const validFiles = (files || []).filter((file) => file?.path)
   if (fresh || reset) {
-    for (const f of files || []) {
-      if (!f?.path) continue
+    const starter = isProjectEnvironment(lang)
+      ? JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, lang, 'starter.json'), 'utf8')) as WorkspaceFile[]
+      : []
+    if (reset) fs.rmSync(dir, { recursive: true, force: true })
+    fs.mkdirSync(dir, { recursive: true })
+    for (const f of isProjectEnvironment(lang) ? mergeFiles(starter, validFiles) : validFiles) {
       const p = resolveInWs(wsId, f.path)
       fs.mkdirSync(path.dirname(p), { recursive: true })
       fs.writeFileSync(p, f.content ?? '')
@@ -434,7 +506,10 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
     User: SANDBOX_USER,
     Env: ['TERM=xterm-256color', `HOME=${SANDBOX_HOME}`],
     HostConfig: {
-      Mounts: [{ Type: 'bind', Source: wsDir(wsId), Target: '/workspace' }],
+      Mounts: [
+        { Type: 'bind', Source: wsDir(wsId), Target: '/workspace' },
+        ...(env.project?.toolchain === 'composer' ? [dependencyMount(lang)] : []),
+      ],
       NetworkMode: 'none',
       Memory: (env.memoryMb || 1024) * 1024 * 1024,
       MemorySwap: (env.memoryMb || 1024) * 1024 * 1024,
@@ -470,23 +545,29 @@ export async function execIn(wsId: string, lang: string, cmd: string, {
   }
 }
 
-export async function buildVueWorkspace(wsId: string): Promise<VueBuild> {
-  if (readMeta(wsId)?.lang !== VUE_ENVIRONMENT) throw new Error(t('Workspace does not exist'))
+export async function buildProjectWorkspace(wsId: string): Promise<ProjectBuild> {
+  const environment = readMeta(wsId)?.lang
+  const recipe = envFor(environment)?.project
+  if (environment !== VUE_ENVIRONMENT && recipe?.toolchain !== 'npm') throw new Error(t('Workspace does not exist'))
   const status = await dockerStatus()
   if (!status.available) return { error: status.error, unavailable: true }
-  const directory = `thinkling-vue-${randomUUID()}`
+  const directory = `thinkling-preview-${randomUUID()}`
   const target = `/tmp/${directory}`
   let container: Awaited<ReturnType<typeof ensureContainer>> | undefined
   try {
-    container = await ensureContainer(wsId, VUE_ENVIRONMENT)
-    const result = await execute(container, `vite build --configLoader runner --outDir ${target}`, 30)
+    container = await ensureContainer(wsId, environment)
+    const command = recipe
+      ? `mkdir -p ${target} && cp -a /workspace/. ${target}/ && cd ${target} && npm run ${recipe.buildScript}`
+      : `vite build --configLoader runner --outDir ${target}`
+    const result = await execute(container, command, 45)
     if (result.exitCode !== 0) {
       return { error: result.output.trim().slice(-5000) || t('exit code {0}', [result.exitCode]) }
     }
-    const assets = await readVueAssets(await container.getArchive({ path: target }), directory)
+    const output = recipe ? `${target}/${recipe.outputDirectory}` : target
+    const assets = await readProjectAssets(await container.getArchive({ path: output }), path.posix.basename(output))
     return assets.some((file) => file.path === 'index.html')
       ? { assets }
-      : { error: 'Vite did not produce index.html.' }
+      : { error: 'The build did not produce index.html.' }
   } catch (error) {
     return { error: String(error.message || error), unavailable: !container }
   } finally {
@@ -494,17 +575,21 @@ export async function buildVueWorkspace(wsId: string): Promise<VueBuild> {
   }
 }
 
-export async function buildVueSnapshot(files: WorkspaceFile[]): Promise<VueBuild> {
-  const wsId = `vue-check-${randomUUID()}`
+async function inTemporaryProject<T>(environment: string, files: WorkspaceFile[], run: (wsId: string) => Promise<T>): Promise<T> {
+  const wsId = `project-check-${randomUUID()}`
   const dir = wsDir(wsId)
   try {
-    seedWorkspace(wsId, files, { lang: VUE_ENVIRONMENT })
-    return await buildVueWorkspace(wsId)
+    seedWorkspace(wsId, files, { lang: environment })
+    return await run(wsId)
   } finally {
     await stopWorkspace(wsId)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.rmSync(metaFile(wsId), { force: true })
   }
+}
+
+export function buildProjectSnapshot(files: WorkspaceFile[], environment = VUE_ENVIRONMENT): Promise<ProjectBuild> {
+  return inTemporaryProject(environment, files, buildProjectWorkspace)
 }
 
 async function execute(c: Awaited<ReturnType<typeof ensureContainer>>, cmd: string, timeoutSec: number, env?: string[]) {
@@ -629,6 +714,12 @@ export function parseTestOutput(output, exitCode) {
 /** Run tests once against a supplied set of files. */
 export async function verifyRun({ language, files, testCommand, onProgress }) {
   const lang = String(language).toLowerCase()
+  if (envFor(lang)?.project?.toolchain === 'composer') {
+    return inTemporaryProject(lang, files, async (wsId) => {
+      const run = await execIn(wsId, lang, testCommand, { timeoutSec: 90, onProgress })
+      return { ...parseTestOutput(run.output, run.exitCode), timedOut: run.timedOut }
+    })
+  }
   const verifyWs = `verify-${lang}`
   const sub = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
   seedWorkspace(verifyWs, [], { lang })

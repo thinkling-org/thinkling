@@ -22,11 +22,11 @@ export function buildLessonChatContext({ exercise, answer, result, title, module
   } else if (exercise.type === 'code') {
     parts.push(`Exercise: ${exercise.title}\n${exercise.prompt}\nRequirements: ${(exercise.requirements || []).join('; ')}`)
     if (exercise.expectedOutput) parts.push(`Expected output:\n\`\`\`\n${exercise.expectedOutput}\n\`\`\``)
-    if (exercise.runtime === 'docker' || exercise.runtime === 'vue') {
+    if (exercise.runtime === 'docker' || exercise.runtime === 'vue' || exercise.runtime === 'project') {
       parts.push(files?.length
         ? `Current learner workspace files:\n${files.map((file) => `### ${file.path}\n\`\`\`\n${file.content}\n\`\`\``).join('\n\n')}`
         : 'Current workspace files are unavailable. Do not assume the learner code is empty.')
-      if (exercise.runtime === 'vue') parts.push(`Browser checks: ${exercise.browserChecks?.map(({ name }) => name).join(', ') || '(not specified)'}`)
+      if (exercise.browserChecks) parts.push(`Browser checks: ${exercise.browserChecks.map(({ name }) => name).join(', ') || '(not specified)'}`)
       else parts.push(`Test command: ${exercise.testCommand || '(not specified)'}`)
     } else {
       parts.push(`Learner code:\n\`\`\`\n${answer ?? ''}\n\`\`\``)

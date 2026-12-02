@@ -14,6 +14,8 @@ import { useApp } from '../stores/app.ts'
 import { ai } from '../lib/api.ts'
 import { allTestsPassed } from '../lib/runner.ts'
 import { projectT } from '../lib/project-i18n.ts'
+import { usesProjectPreview } from '../lib/project-exercise.ts'
+import { isProjectEnvironment } from '../lib/project-recipe.ts'
 import { gradeInteraction } from '../blocks/registry.ts'
 import type { GradeResult } from '../blocks/types.ts'
 import { play, prepareSfx } from '../lib/sfx.ts'
@@ -146,11 +148,14 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     try {
       let run: TestRun | null = null
       if (editor.value?.runnable) run = await editor.value.runAll()
-      if (exercise.runtime === 'vue') {
-        if (!run || run.exitCode === -1) throw new Error(run?.compileError || projectT('Vue browser checks are unavailable.'))
+      const browser = usesProjectPreview(exercise.runtime)
+      const verifiedProject = exercise.runtime === 'docker' && isProjectEnvironment(exercise.environment) && exercise.testsStatus === 'verified'
+      if (browser || verifiedProject) {
+        if (!run || run.exitCode === -1) throw new Error(run?.compileError || projectT('Project checks are unavailable.'))
         const passed = allTestsPassed(run)
         const previous = results[exercise.id]?.status
-        const score = run.results.filter(({ ok }) => ok).length / Math.max(exercise.browserChecks?.length || 0, 1)
+        const total = Math.max(exercise.browserChecks?.length || 0, exercise.testsTotal || 0, run.results.length, 1)
+        const score = run.results.filter(({ ok }) => ok).length / total
         results[exercise.id] = {
           status: passed ? 'correct' : 'wrong', assisted,
           data: { passed, score: Math.round(score * 10), summary: passed

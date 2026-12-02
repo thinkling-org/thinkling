@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { randomUUID } from 'node:crypto'
-import type { VueAsset } from '../server/vue-preview-project.ts'
+import type { ProjectAsset } from '../server/project-assets.ts'
 
 const HOST = '127.0.0.1'
 const POLICY = [
@@ -13,7 +13,7 @@ const POLICY = [
 export async function servePreview() {
   const token = randomUUID()
   let host: string
-  let assets = new Map<string, VueAsset>()
+  let assets = new Map<string, ProjectAsset>()
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('Content-Security-Policy', POLICY)
@@ -27,7 +27,7 @@ export async function servePreview() {
       return
     }
     const pathname = request.url?.split('?', 1)[0]
-    // Vue Router's history-mode navigation starts again from the app entry point.
+    // History-mode navigation starts again from the app entry point.
     const file = assets.get(pathname) ?? (request.headers.accept?.includes('text/html') ? assets.get('/') : null)
     response.writeHead(file ? 200 : 404, { 'Content-Type': file?.mime ?? 'text/plain; charset=utf-8' })
     response.end(request.method === 'HEAD' ? undefined : file?.content ?? 'Not found')
@@ -43,7 +43,7 @@ export async function servePreview() {
   return {
     origin: `http://${host}`,
     token,
-    publish(files: VueAsset[]) {
+    publish(files: ProjectAsset[]) {
       assets = new Map(files.map((file) => [file.path === 'index.html' ? '/' : `/${file.path}`, file]))
     },
     close() {

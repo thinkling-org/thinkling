@@ -3,6 +3,7 @@ import { createPinia, disposePinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { CachedLesson, LessonContent, PlanDescription, Profile } from '../../src/domain.ts'
 import { useApp } from '../../src/stores/app.ts'
+import type { ProjectRecipe } from '../../src/lib/project-recipe.ts'
 
 const fetchResponse = vi.fn<typeof fetch>()
 const profile: Profile = { description: 'Learn asynchronous JavaScript', minutesPerDay: 20, style: 'code' }
@@ -184,6 +185,60 @@ describe('learning plan', () => {
   // Lesson tests set store.docker themselves; a status request would take their queued responses.
   beforeEach(() => {
     vi.spyOn(store, 'refreshStatus').mockResolvedValue(undefined)
+  })
+
+  it('prepares the AI-selected project on plan start and saves only lesson-specific files', async () => {
+    const project: ProjectRecipe = {
+      toolchain: 'composer', initializer: 'laravel/laravel', version: 'latest',
+      options: [], buildScript: '', outputDirectory: '',
+    }
+    const description: PlanDescription = {
+      ...planDescription, language: 'php', framework: 'Laravel', project,
+      modules: [{ ...planDescription.modules[0], lessons: [{ title: 'Add a route', kind: 'code', focus: 'Handle an HTTP request' }] }],
+    }
+    const exercise = {
+      type: 'code', stage: 'check', prompt: 'Return the task title.',
+      fileName: 'routes/web.php', files: [{ path: 'routes/web.php', content: '<?php // TODO' }],
+      solutionFiles: [{ path: 'routes/web.php', content: '<?php echo "Tasks";' }],
+      testFiles: [{ path: 'tests/check.php', content: '<?php // check the title' }],
+      testCommand: 'php tests/check.php', testsStatus: 'verified',
+    }
+    const practice = {
+      ...exercise, stage: 'practice', explanation: 'A route maps a path to a response.',
+      hints: ['Look at the route handler.'],
+      syntax: [{ title: 'Route handler', code: 'Route::get($path, $handler);', explanation: 'The handler supplies the response.' }],
+    }
+    const prepared = {
+      environment: `project-${'a'.repeat(32)}`,
+      files: [{ path: 'composer.json', content: '{"require":{"laravel/framework":"^13.0"}}' }],
+    }
+    store.docker = { available: true, envs: { php: 'PHP' } }
+    fetchResponse
+      .mockResolvedValueOnce(resultResponse(description))
+      .mockResolvedValueOnce(Response.json(prepared))
+      .mockResolvedValueOnce(Response.json(prepared))
+      .mockResolvedValueOnce(resultResponse({
+        ...lessonContent,
+        exercises: [lessonContent.exercises[0], practice, { ...practice, prompt: 'Return a different title.' }, exercise],
+      }))
+    await store.generatePlan(profile)
+    expect(fetchResponse).toHaveBeenCalledTimes(1)
+
+    await store.preparePlanEnvironment()
+    const lesson = await store.ensureLesson(store.currentLesson!.id)
+
+    expect(lesson.exercises).toHaveLength(4)
+    expect(lesson.exercises.at(-1)).toMatchObject({
+      files: exercise.files, testFiles: exercise.testFiles, environment: prepared.environment, runtime: 'docker',
+    })
+    const requests = fetchResponse.mock.calls.filter(([url]) => url === '/api/sandbox/projects')
+    expect(requests.map(([, options]) => JSON.parse(String(options.body)))).toEqual([
+      { recipe: project, planId: store.plan?.createdAt },
+      { recipe: project, planId: store.plan?.createdAt },
+    ])
+    expect(fetchResponse).toHaveBeenLastCalledWith('/api/ai/lesson', expect.objectContaining({
+      body: expect.stringContaining('"project":{"environment":"project-'),
+    }))
   })
 
   it('prepares just the selected plan environment even when the first lesson is theory', async () => {

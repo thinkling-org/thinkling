@@ -1,4 +1,5 @@
 import type { Exercise, WorkspaceFile } from '../domain.ts'
+import { validBrowserChecks } from './project-checks.ts'
 import { mergeFiles } from './workspace-files.ts'
 
 export const VUE_ENVIRONMENT = 'vue-preview'
@@ -44,28 +45,6 @@ export const vueScaffold: WorkspaceFile[] = [
   },
 ]
 
-export type VueCheckStep =
-  | { action: 'click' | 'submit' | 'expectVisible'; selector: string; value: '' }
-  | { action: 'fill' | 'expectText' | 'expectValue'; selector: string; value: string }
-  | { action: 'expectCount'; selector: string; value: string }
-
-export const VUE_CHECK_ACTIONS = ['click', 'fill', 'submit', 'expectText', 'expectValue', 'expectCount', 'expectVisible'] as const
-export interface VueCheck { name: string; steps: VueCheckStep[] }
-const checkActions = new Set<string>(VUE_CHECK_ACTIONS)
-
-export function validVueChecks(value: unknown): value is VueCheck[] {
-  if (!Array.isArray(value) || !value.length || value.length > 6) return false
-  return value.every((check) => {
-    if (typeof check?.name !== 'string' || !check.name.trim() || check.name.length > 120
-      || !Array.isArray(check.steps) || !check.steps.length || check.steps.length > 12) return false
-    return check.steps.every((step) => typeof step?.selector === 'string' && !!step.selector.trim()
-      && step.selector.length <= 160 && checkActions.has(step.action)
-      && typeof step.value === 'string' && step.value.length <= 512
-      && (step.action !== 'expectCount' || /^(0|[1-9]\d{0,3})$/.test(step.value)))
-      && check.steps.some(({ action }) => action.startsWith('expect'))
-  })
-}
-
 function authoredFiles(files: unknown): WorkspaceFile[] | null {
   if (!Array.isArray(files) || !files.length || files.length > 16) return null
   const paths = new Set<string>()
@@ -83,7 +62,7 @@ function authoredFiles(files: unknown): WorkspaceFile[] | null {
 export function prepareVueExercise(exercise: Pick<Exercise, 'files' | 'solutionFiles' | 'fileName' | 'browserChecks'>) {
   const files = authoredFiles(exercise.files)
   const solutionFiles = authoredFiles(exercise.solutionFiles)
-  if (!files || !solutionFiles || !validVueChecks(exercise.browserChecks)
+  if (!files || !solutionFiles || !validBrowserChecks(exercise.browserChecks)
     || !files.some(({ path, content }) => path === VUE_APP_FILE && content.trim())) return null
   const project = mergeFiles(vueScaffold, files)
   const names = new Map(project.map((file) => [file.path.toLowerCase(), file.path]))
