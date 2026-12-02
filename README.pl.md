@@ -18,8 +18,41 @@ nauczyciela programowania. Opisujesz, co już umiesz i czego chcesz się nauczy�
 kurs: moduły, lekcje, ćwiczenia i ocenę poziomu. Uczysz się w krótkich sesjach z XP, seriami dni i fiszkami,
 piszesz prawdziwy kod w edytorze znanym z VS Code i dostajesz informację zwrotną do każdej odpowiedzi.
 
-Wszystko działa na Twoim komputerze i korzysta z Twojej **subskrypcji Claude lub ChatGPT** przez oficjalne
-CLI, więc nie konfigurujesz klucza API i nie płacisz za tokeny.
+Plan, postępy i pliki projektów są zapisywane na Twoim komputerze. Thinkling korzysta z zalogowanego
+**Claude Code lub Codex CLI**, żeby generować lekcje i dawać wskazówki w ramach Twojej subskrypcji AI.
+
+![Ćwiczenie Vue w Thinkling z plikami projektu, edytorem Monaco i podglądem listy lektur w Chromium](docs/screenshots/vue-workspace.png)
+
+*Ćwiczenie Vue w wersji deweloperskiej.*
+
+## Szybki start
+
+Najprościej zacząć od aplikacji desktopowej.
+
+1. **Pobierz Thinkling** ze strony **[thinkling.org](https://thinkling.org/#download)**. Wybierz Windows (`.exe`),
+   macOS (`.dmg` na Apple Silicon lub Intela) albo Linuksa (`.AppImage` lub `.deb`).
+2. **Zainstaluj silnik AI i zaloguj się**: [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
+   z subskrypcją Claude **albo** [Codex CLI](https://github.com/openai/codex) (`codex`) z subskrypcją ChatGPT.
+3. **Otwórz Thinkling.** [Kreator konfiguracji](#kreator-pierwszego-uruchomienia) znajdzie CLI, sprawdzi
+   logowanie i może skonfigurować Dockera oraz dyktowanie. Potem opisz, czego chcesz się nauczyć.
+
+Na pierwszą lekcję możesz wpisać „Znam podstawy JavaScriptu i chcę poćwiczyć funkcje na krótkich zadaniach”.
+Ćwiczenia JavaScript i TypeScript uruchamiane w przeglądarce działają bez Dockera.
+
+Na Windowsie i w wersji AppImage na Linuksie Thinkling może zainstalować aktualizację z [GitHub Releases](https://github.com/thinkling-org/thinkling/releases)
+po kliknięciu **Uruchom ponownie i zaktualizuj**. Na macOS i dla pakietu `.deb` pobierz nową wersję z zakładki Releases.
+
+### Wymagania
+
+| | |
+|---|---|
+| **Wymagane** | Zalogowane Claude Code (`claude`) **lub** Codex (`codex`). Thinkling szuka binarki w `PATH`, `~/.local/bin`, rozszerzeniach VS Code/Cursor i w instalacji Codex. Ścieżkę możesz też podać w Ustawieniach. |
+| **Do ćwiczeń projektowych i kontenerowych** | **Docker** do uruchamiania projektów frameworkowych, piaskownicy i terminala. Przy pierwszym uruchomieniu mogą zostać pobrane obrazy i zależności projektu. |
+| **Do dyktowania** | **Python 3.10–3.13**. |
+| **Tylko ze źródeł** | **Node.js 24.15.0** lub nowszy. [`.nvmrc`](.nvmrc) wskazuje Node.js 24 LTS. Paczka desktopowa zawiera własne środowisko uruchomieniowe. |
+
+Jeśli utkniesz lub znajdziesz problem w lekcji, [dodaj zgłoszenie](https://github.com/thinkling-org/thinkling/issues/new).
+Podaj system, wersję Thinkling, dostawcę AI i krok, na którym problem wystąpił.
 
 ## Funkcje
 
@@ -31,37 +64,18 @@ CLI, więc nie konfigurujesz klucza API i nie płacisz za tokeny.
   - **„co wypisze ten kod?”**: quiz z wyjaśnieniem i przyciskiem „wyjaśnij krok po kroku”,
   - **zadania w edytorze Monaco**: testy JS/TS uruchamiane w Web Workerze, a review modelu pojawia się jako
     komentarze przypięte do linii, z przyciskiem „Zastosuj poprawkę”.
-- **Prawdziwa piaskownica.** Z Dockerem zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL działają
+- **Nauka frameworków w działającym projekcie.** Edytujesz komponenty Vue i budujesz podgląd w Chromium
+  w aplikacji desktopowej albo zmieniasz trasę w Laravelu i uruchamiasz jej testy. Docker przygotowuje środowisko projektu dla planu nauki.
+- **Piaskownica z terminalem.** Z Dockerem zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL działają
   w odizolowanych kontenerach z drzewem plików i terminalem.
 - **Fiszki** z powtórkami rozłożonymi w czasie. Twoje błędy automatycznie trafiają do talii.
-- **„Dopytaj Claude”**: czat w kontekście bieżącego ćwiczenia.
+- **Pytania uzupełniające** dotyczące bieżącego ćwiczenia.
 - **Lokalne dyktowanie** z Faster Whisper: odpowiadasz głosem zamiast pisać.
 - Interfejs w **12 językach**: angielskim, niemieckim, hiszpańskim, francuskim, włoskim, polskim, portugalskim,
   rosyjskim, ukraińskim, japońskim, koreańskim i chińskim (uproszczonym). Przy pierwszym uruchomieniu Thinkling wybiera język systemu lub
   przeglądarki, a nowe odpowiedzi AI powstają w tym języku. Zmienisz go w **Ustawieniach → Język**.
 
-## Szybki start
-
-Najprościej zacząć od aplikacji desktopowej.
-
-1. **Pobierz Thinkling** ze strony **[thinkling.org](https://thinkling.org/#download)**. Strona zawsze prowadzi
-   do najnowszego wydania. Instalator na Windows jest już dostępny; wersje na macOS i Linuksa są w przygotowaniu,
-   a do tego czasu możesz [uruchomić Thinkling ze źródeł](#uruchomienie-ze-źródeł).
-2. **Zainstaluj silnik AI i zaloguj się**: [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
-   z subskrypcją Claude **albo** [Codex CLI](https://github.com/openai/codex) (`codex`) z subskrypcją ChatGPT.
-3. **Otwórz Thinkling.** [Kreator konfiguracji](#kreator-pierwszego-uruchomienia) znajdzie CLI, sprawdzi
-   logowanie i może skonfigurować Dockera oraz dyktowanie. Potem opisz, czego chcesz się nauczyć.
-
-Zainstalowana aplikacja aktualizuje się z [GitHub Releases](https://github.com/thinkling-org/thinkling/releases).
-Informuje o nowej wersji i instaluje ją dopiero po kliknięciu **Uruchom ponownie i zaktualizuj**.
-
-### Wymagania
-
-| | |
-|---|---|
-| **Wymagane** | Zalogowane Claude Code (`claude`) **lub** Codex (`codex`). Thinkling szuka binarki w `PATH`, `~/.local/bin`, rozszerzeniach VS Code/Cursor i w instalacji Codex. Ścieżkę możesz też podać w Ustawieniach. |
-| **Opcjonalne** | **Docker** do piaskownicy i terminala. **Python 3.10–3.13** do dyktowania. |
-| **Tylko ze źródeł** | **Node.js 24.15.0** lub nowszy. [`.nvmrc`](.nvmrc) wskazuje Node.js 24 LTS. Instalator Windows zawiera własne środowisko uruchomieniowe. |
+![Ścieżka nauki w Thinkling z pierwszym modułem Vue i kartą rozpoczęcia pierwszej lekcji](docs/screenshots/learning-path.png)
 
 ## Uruchomienie ze źródeł
 

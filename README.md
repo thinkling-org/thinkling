@@ -18,8 +18,42 @@ tutor. Tell it what you already know and what you want to learn, and it builds a
 lessons, exercises and a skill assessment. You learn in short sessions with XP, streaks and flashcards,
 write real code in the editor behind VS Code, and get feedback on every answer.
 
-Everything runs on your own computer and uses your existing **Claude or ChatGPT subscription** through
-the official CLI, so there is no API key to set up and no per-token bill.
+Your plan, progress and project files are stored on your computer. Thinkling uses your signed-in
+**Claude Code or Codex CLI** to generate lessons and give feedback through your AI subscription.
+
+![Vue exercise in Thinkling showing the project files, Monaco editor and a Chromium preview of the reading list](docs/screenshots/vue-workspace.png)
+
+*A Vue exercise in the development build.*
+
+## Quick start
+
+The fastest way to start is the desktop app.
+
+1. **Download Thinkling** from **[thinkling.org](https://thinkling.org/#download)**. Choose Windows (`.exe`),
+   macOS (Apple Silicon or Intel `.dmg`), or Linux (`.AppImage` or `.deb`).
+2. **Install an AI engine and log in**: [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
+   with a Claude subscription, **or** [Codex CLI](https://github.com/openai/codex) (`codex`) with a ChatGPT
+   subscription.
+3. **Open Thinkling.** The [setup wizard](#first-run-wizard) finds your CLI, checks that you are logged in, and
+   can set up Docker and dictation. Then describe what you want to learn.
+
+For a first lesson, try “I know JavaScript basics and want to practise functions with short coding exercises.”
+Browser-based JavaScript and TypeScript exercises run without Docker.
+
+On Windows and on Linux with AppImage, Thinkling can install updates from [GitHub Releases](https://github.com/thinkling-org/thinkling/releases)
+when you click **Restart and update**. For macOS and the Linux `.deb`, download the new package from Releases.
+
+### Requirements
+
+| | |
+|---|---|
+| **Required** | Claude Code (`claude`) **or** Codex (`codex`), logged in. Thinkling looks for the binary in `PATH`, `~/.local/bin`, VS Code/Cursor extensions and the Codex install directory. You can also set the path in Settings. |
+| **For project and container exercises** | **Docker** for runnable framework projects, the sandbox and the terminal. The first run may download images and project dependencies. |
+| **For dictation** | **Python 3.10–3.13**. |
+| **From source only** | **Node.js 24.15.0** or newer. [`.nvmrc`](.nvmrc) pins Node.js 24 LTS. The packaged desktop app includes its runtime. |
+
+If you get stuck or find an issue with a lesson, [open an issue](https://github.com/thinkling-org/thinkling/issues/new)
+with your operating system, Thinkling version, AI provider and the step you were on.
 
 ## Features
 
@@ -31,38 +65,18 @@ the official CLI, so there is no API key to set up and no per-token bill.
   - **"what does this code print?"**: a quiz with an explanation and a "walk me through it step by step" button,
   - **coding tasks in the Monaco editor**: JS/TS tests run in a Web Worker, and the model's review shows up as
     comments pinned to lines, with an "apply fix" button.
-- **A real sandbox.** With Docker, tasks in PHP, C++, Python, Go, Rust, Java, C#, Ruby and SQL run in isolated
+- **Framework lessons in real projects.** Edit Vue components and build a Chromium preview in the
+  desktop app, or change a Laravel route and run its tests. Docker prepares the project environment for the learning plan.
+- **A sandbox with a terminal.** With Docker, tasks in PHP, C++, Python, Go, Rust, Java, C#, Ruby and SQL run in isolated
   containers with a file tree and a terminal.
 - **Flashcards** with spaced repetition. Your mistakes are added to the deck automatically.
-- **"Ask Claude"**: a chat about the current exercise.
+- **Follow-up questions** about the current exercise.
 - **Local dictation** with Faster Whisper: speak your answers instead of typing them.
 - Interface in **12 languages**: English, German, Spanish, French, Italian, Polish, Portuguese, Russian,
   Ukrainian, Japanese, Korean and Chinese (Simplified). Thinkling picks your system or browser language on first launch, and new AI
   responses follow it. Change it any time under **Settings → Language**.
 
-## Quick start
-
-The fastest way to start is the desktop app.
-
-1. **Download Thinkling** from **[thinkling.org](https://thinkling.org/#download)**. The site always links to
-   the latest release. The Windows installer is available now; macOS and Linux builds are on the way, and until
-   then you can [run Thinkling from source](#run-from-source).
-2. **Install an AI engine and log in**: [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
-   with a Claude subscription, **or** [Codex CLI](https://github.com/openai/codex) (`codex`) with a ChatGPT
-   subscription.
-3. **Open Thinkling.** The [setup wizard](#first-run-wizard) finds your CLI, checks that you are logged in, and
-   can set up Docker and dictation. Then describe what you want to learn.
-
-The installed app updates itself from [GitHub Releases](https://github.com/thinkling-org/thinkling/releases).
-It tells you when a new version is ready and installs it only when you click **Restart and update**.
-
-### Requirements
-
-| | |
-|---|---|
-| **Required** | Claude Code (`claude`) **or** Codex (`codex`), logged in. Thinkling looks for the binary in `PATH`, `~/.local/bin`, VS Code/Cursor extensions and the Codex install directory. You can also set the path in Settings. |
-| **Optional** | **Docker** for the sandbox and terminal. **Python 3.10–3.13** for dictation. |
-| **From source only** | **Node.js 24.15.0** or newer. [`.nvmrc`](.nvmrc) pins Node.js 24 LTS. The Windows installer bundles its own runtime. |
+![Thinkling learning path showing the first Vue module and the card for starting its first lesson](docs/screenshots/learning-path.png)
 
 ## Run from source
 
