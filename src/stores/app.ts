@@ -3,22 +3,24 @@ import { defineStore } from 'pinia'
 import { ai, getJSON, putJSON } from '../lib/api.ts'
 import { newCard, schedule } from '../lib/srs.ts'
 import { normalizeLocale, preferredLocale } from '../lib/languages.ts'
-import { LESSON_FORMAT, validateLessonFlow } from '../lib/lesson-flow.ts'
-import { stampBlockVersion } from '../blocks/catalog.ts'
+import { LESSON_FORMAT } from '../lib/lesson-flow.ts'
+import { lessonId, prepareLessonContent } from '../lib/generated-lesson.ts'
 import { sandboxEnvironment } from '../lib/plan-domains.ts'
 import { sandbox } from '../lib/sandbox.ts'
-import { installedPlugins } from '../blocks/installed.ts'
-import { prepareVueExercise, VUE_ENVIRONMENT } from '../lib/vue-project.ts'
-import { prepareProjectExercise, usesProjectPreview } from '../lib/project-exercise.ts'
-import { projectRecipe, type PreparedProject } from '../lib/project-recipe.ts'
+import { usesProjectPreview, usesSandbox } from '../lib/project-exercise.ts'
+import { projectRecipe, projectRuntime, type PreparedProject } from '../lib/project-recipe.ts'
 import { projectT } from '../lib/project-i18n.ts'
 import type {
-  AppStatus, CachedLesson, Exercise, FlashcardText, LessonContent, LessonLocation,
+  AppStatus, CachedLesson, FlashcardText, LessonContent, LessonKind, LessonLocation,
   PersistedState, Plan, PlanDescription, PlanPreview, Profile, ProviderId, Rating, Runtime, SandboxStatus,
 } from '../domain.ts'
 
 const today = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD w strefie lokalnej
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)
+
+function lessonHasCode(kind?: LessonKind) {
+  return kind === 'code' || kind === 'mixed' || kind === 'test'
+}
 
 export const GEMS = [
   ['#F0386B', '#FF8FAE'],
@@ -58,19 +60,13 @@ function decoratePlan(raw: PlanDescription, previous: Plan | null): Plan {
       id: `m${mi}`,
       lessons: m.lessons.map((l, li) => ({
         ...l,
-        id: `m${mi}-l${li}-${hash(m.title + l.title)}`,
+        id: lessonId(mi, li, m.title, l.title),
         status: prevDone.has(`${m.title}::${l.title}`) ? 'done' : 'locked',
       })),
     })),
   }
   refreshStatuses(plan)
   return plan
-}
-
-function hash(s: string) {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return (h >>> 0).toString(36).slice(0, 5)
 }
 
 /** Mark the first unfinished lesson as current and subsequent lessons as locked. */
@@ -247,7 +243,6 @@ export const useApp = defineStore('app', {
     /** Select browser execution, a Docker container or review by the model. */
     runtimeFor(lang?: string): Runtime {
       const l = String(lang || '').toLowerCase()
-      if (l === VUE_ENVIRONMENT) return 'vue'
       const dockerOk = !!(this.docker?.available && this.docker.envs?.[l])
       if (l === 'javascript' || l === 'typescript') return this.settings.jsRuntime === 'docker' && dockerOk ? 'docker' : 'browser'
       return dockerOk ? 'docker' : 'review'
@@ -260,17 +255,21 @@ export const useApp = defineStore('app', {
      */
     lessonNeedsDocker(id: string) {
       if (this.docker?.available) return false
-      if ((this.plan?.project || sandboxEnvironment(this.plan) === VUE_ENVIRONMENT) && this.lessonPrefersDocker(id)) return true
-      if (this.lessonReady(id)) return this.lessons[id].exercises.some((e) => e.type === 'code' && (e.runtime === 'docker' || usesProjectPreview(e.runtime)))
+      if (this.projectRecipeForLesson(id)) return true
+      if (this.lessonReady(id)) return this.lessons[id].exercises.some((e) => e.type === 'code' && usesSandbox(e.runtime))
       return this.lessonPrefersDocker(id)
     },
 
+    projectRecipeForLesson(id: string) {
+      return this.plan?.project && lessonHasCode(this.findLesson(id)?.kind) ? this.plan.project : undefined
+    },
+
     lessonPrefersDocker(id: string) {
-      const kind = this.findLesson(id)?.kind
+      if (!lessonHasCode(this.findLesson(id)?.kind)) return false
+      if (this.plan?.project) return true
       const environment = sandboxEnvironment(this.plan)
-      const browser = environment === 'javascript' || environment === 'typescript'
-      const wantsDocker = this.plan?.project || (browser ? this.settings.jsRuntime === 'docker' : !!environment && (!this.docker?.envs || !!this.docker.envs[environment]))
-      return wantsDocker && ['code', 'mixed', 'test'].includes(kind)
+      if (environment === 'javascript' || environment === 'typescript') return this.settings.jsRuntime === 'docker'
+      return !!environment && (!this.docker?.envs || !!this.docker.envs[environment])
     },
 
     // ------------------------------------------------------------ plan
@@ -282,9 +281,8 @@ export const useApp = defineStore('app', {
       if (!this.docker?.available) await this.refreshDockerStatus()
       if (this.plan !== plan || !this.docker?.available) return
       // The exercise will try on demand if background preparation fails.
-      const runtime = this.runtimeFor(environment)
       if (plan.project) await sandbox.prepareProject(plan.project, plan.createdAt).catch(() => {})
-      else if (runtime === 'docker' || runtime === 'vue') await sandbox.prepare(environment).catch(() => {})
+      else if (this.runtimeFor(environment) === 'docker') await sandbox.prepare(environment).catch(() => {})
     },
 
     async generatePlan(profile: Profile) {
@@ -317,8 +315,7 @@ export const useApp = defineStore('app', {
         if (raw.project && String(raw.project.toolchain) !== 'none' && !recipe) {
           throw new Error(projectT('The project setup is invalid.'))
         }
-        if (recipe) plan.project = recipe
-        else delete plan.project
+        if (raw.project) plan.project = recipe
         if (!previous) {
           this.lessons = {}
           this.weakSpots = [...(raw.weakSpots || [])]
@@ -375,17 +372,14 @@ export const useApp = defineStore('app', {
       const plan = this.plan
       const environment = sandboxEnvironment(plan)
       const cached = this.lessons[id]
-      const projectLesson = ['code', 'mixed', 'test'].includes(l?.kind)
-      const recipe = projectLesson ? plan?.project : undefined
+      const recipe = this.projectRecipeForLesson(id)
       const recipeKey = recipe ? JSON.stringify(recipe) : undefined
-      const vueProject = !recipe && environment === VUE_ENVIRONMENT && projectLesson
-      const needsVueProject = vueProject && cached && cached.runtime !== 'vue' && l?.status !== 'done'
       const needsProject = recipeKey && cached && cached.projectRecipe !== recipeKey && l?.status !== 'done'
       const canUpgrade = l?.status !== 'done'
         && this.lessonPrefersDocker(id) && this.runtimeFor(environment) === 'docker'
         && cached?.exercises.some((exercise) => exercise.type === 'code' && exercise.runtime === 'review')
         && cached.runtime !== 'docker'
-      if (this.lessonReady(id) && !canUpgrade && !needsVueProject && !needsProject) {
+      if (this.lessonReady(id) && !canUpgrade && !needsProject) {
         const needs = this.lessons[id].exercises.some((e) => e.type === 'code' && !e.testsStatus)
         if (!needs || this.findLesson(id)?.status === 'done') return Promise.resolve(this.lessons[id])
         const v = this.validateLesson(id).finally(() => inflight.delete(id))
@@ -405,7 +399,7 @@ export const useApp = defineStore('app', {
             Object.assign(this.lessonGen[id], { stage: 'building', stageMsg: recipe.initializer })
             prepared = await sandbox.prepareProject(recipe, plan.createdAt)
             Object.assign(this.lessonGen[id], { stage: undefined, stageMsg: undefined })
-            runtime = recipe.toolchain === 'npm' ? 'project' : 'docker'
+            runtime = projectRuntime(recipe)
           } else runtime = prefetchedRuntime ?? this.runtimeFor(environment)
           return ai<LessonContent>(
             'lesson',
@@ -418,55 +412,16 @@ export const useApp = defineStore('app', {
           )
         })
         .then(async (data) => {
-          const exercises = (data.exercises || [])
-            .filter((e) => e && e.type)
-            .map((e, i): Exercise => {
-              const card = {
-                ...e,
-                ...(e.visualization && { visualization: stampBlockVersion(e.visualization, installedPlugins) }),
-                ...(e.interaction && { interaction: stampBlockVersion(e.interaction, installedPlugins) }),
-                id: `${id}-v${LESSON_FORMAT}-e${i}`,
-              }
-              if (e.type !== 'code') return card
-              if (prepared) {
-                const project = prepareProjectExercise(e, prepared.files, runtime === 'project')
-                if (!project) throw new Error(projectT('The generated project is incomplete.'))
-                return {
-                  ...card, ...project, runtime, environment: prepared.environment,
-                  codeLanguage: e.codeLanguage || plan.language,
-                  id: `${id}-${prepared.environment}-${hash(JSON.stringify(e.files))}-e${i}`,
-                }
-              }
-              if (runtime === 'vue') {
-                const project = prepareVueExercise(e)
-                if (!project) throw new Error(projectT('The generated Vue project is incomplete.'))
-                return {
-                  ...card, ...project, runtime: 'vue', environment, codeLanguage: 'vue',
-                  id: `${id}-vue-${hash(JSON.stringify(project.files))}-e${i}`,
-                }
-              }
-              if (runtime !== 'docker' || !e.testCommand || !e.files?.length) {
-                return { ...card, runtime: runtime === 'docker' ? 'review' : runtime }
-              }
-              const codeLanguage = String(this.plan.language).toLowerCase()
-              return { ...card, runtime: 'docker', codeLanguage, ...(environment !== codeLanguage && { environment }) }
-            })
-          if (!exercises.length) throw new Error(t('The model returned an empty lesson'))
-          if (vueProject && !exercises.some(({ runtime, stage }) => runtime === 'vue' && stage === 'check')) {
-            throw new Error(projectT('The generated Vue lesson is missing a project exercise.'))
+          const content = await prepareLessonContent(data, {
+            id, kind: l.kind, language: plan.language, runtime, environment, project: prepared,
+          })
+          this.lessons[id] = {
+            ...content,
+            generatedAt: Date.now(),
+            format: LESSON_FORMAT,
+            ...(runtime !== 'browser' && { runtime }),
+            ...(recipeKey && { projectRecipe: recipeKey }),
           }
-          if (prepared && !exercises.some(({ type, stage }) => type === 'code' && stage === 'check')) {
-            throw new Error(projectT('The generated lesson is missing a project exercise.'))
-          }
-          validateLessonFlow(l.kind, data.intro, exercises, { project: !!prepared || vueProject })
-          if (exercises.some((e) => e.type === 'interactive')) {
-            // Loaded on demand so the block views stay out of the main bundle.
-            const { readInteraction } = await import('../blocks/registry.ts')
-            if (exercises.some((e) => e.type === 'interactive' && !readInteraction(e))) {
-              throw new Error(t('The model returned an interactive exercise that cannot be checked.'))
-            }
-          }
-          this.lessons[id] = { intro: data.intro, exercises, flashcards: data.flashcards || [], generatedAt: Date.now(), format: LESSON_FORMAT, ...(runtime !== 'browser' && { runtime }), ...(recipeKey && { projectRecipe: recipeKey }) }
           return this.validateLesson(id)
         })
         .then(() => {
@@ -494,9 +449,10 @@ export const useApp = defineStore('app', {
       const next = afterId ? list.slice(idx + 1).find((l) => l.status !== 'done') : this.currentLesson
       if (!next || this.lessonReady(next.id)) return
       // Only opening the lesson can ask the learner to accept a fallback.
-      const runtime = this.runtimeFor(sandboxEnvironment(this.plan))
-      if (this.lessonPrefersDocker(next.id) && runtime !== 'docker'
-        && !((runtime === 'vue' || this.plan?.project) && this.docker?.available)) return
+      const dockerReady = this.projectRecipeForLesson(next.id)
+        ? this.docker?.available
+        : this.runtimeFor(sandboxEnvironment(this.plan)) === 'docker'
+      if (this.lessonPrefersDocker(next.id) && !dockerReady) return
       this.ensureLesson(next.id, { background: true }).catch(() => {})
     },
 

@@ -9,21 +9,34 @@ const { buildProjectSnapshot, prepareProject, verifyRun } = await import('../../
 const planId = Number(process.env.THINKLING_SMOKE_PLAN_ID) || Date.now()
 const vue = { toolchain: 'npm', initializer: 'vite', version: 'latest',
   options: ['--template', 'vue', '--no-interactive'], buildScript: 'build', outputDirectory: 'dist' }
+const react = { ...vue, options: ['--template', 'react', '--no-interactive'] }
 const laravel = { toolchain: 'composer', initializer: 'laravel/laravel', version: 'latest',
   options: [], buildScript: '', outputDirectory: '' }
 
-async function testVue() {
-  const project = await prepareProject(vue, planId)
-  assert.ok(project.files.some(({ path }) => path === 'src/App.vue'))
-  const title = 'Thinkling project preview'
-  const result = await buildProjectSnapshot([
-    { path: 'src/App.vue', content: `<template><h1>${title}</h1></template>` },
-  ], project.environment)
+async function assertPreview(files, environment, title) {
+  const result = await buildProjectSnapshot(files, environment)
   assert.ok('assets' in result, result.error)
   assert.ok(result.assets.some(({ path }) => path === 'index.html'))
   assert.ok(result.assets.some(({ content }) => content.includes(title)))
-  assert.deepEqual(await prepareProject(vue, planId), project)
-  console.log('Vue: official starter, offline build and environment reuse passed')
+}
+
+async function testFrontend(name, recipe, edit, title) {
+  const project = await prepareProject(recipe, planId)
+  assert.ok(project.files.some(({ path }) => path === edit.path))
+  await assertPreview([edit], project.environment, title)
+  assert.deepEqual(await prepareProject(recipe, planId), project)
+  console.log(`${name}: official starter, offline build and environment reuse passed`)
+}
+
+async function testSavedPreview() {
+  await assertPreview([
+    { path: 'package.json', content: '{"type":"module"}' },
+    { path: 'vite.config.mjs', content: "import vue from '@vitejs/plugin-vue'; export default { plugins: [vue()] }" },
+    { path: 'index.html', content: '<div id="app"></div><script type="module" src="/src/main.js"></script>' },
+    { path: 'src/main.js', content: "import { createApp } from 'vue'; import App from './App.vue'; createApp(App).mount('#app')" },
+    { path: 'src/App.vue', content: '<template><h1>Existing project</h1></template>' },
+  ], 'vue-preview', 'Existing project')
+  console.log('Saved workspace: shared preview build passed')
 }
 
 async function testLaravel() {
@@ -66,8 +79,14 @@ exit($passed ? 0 : 1);
 }
 
 try {
-  const results = await Promise.allSettled([testVue(), testLaravel()])
-  for (const result of results) if (result.status === 'rejected') throw result.reason
+  const results = await Promise.allSettled([
+    testFrontend('Vue', vue, { path: 'src/App.vue', content: '<template><h1>Vue project preview</h1></template>' }, 'Vue project preview'),
+    testFrontend('React', react, { path: 'src/App.jsx', content: 'export default function App() { return <h1>React project preview</h1> }' }, 'React project preview'),
+    testLaravel(),
+    testSavedPreview(),
+  ])
+  const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
+  if (failures.length) throw new AggregateError(failures, 'Project environment smoke checks failed')
 } finally {
   await rm(directory, { recursive: true, force: true })
 }

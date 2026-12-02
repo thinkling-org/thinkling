@@ -4,10 +4,9 @@ import { allTestsPassed, RUNNABLE, runTests } from './runner.ts'
 import { ai } from './api.ts'
 import { sandbox } from './sandbox.ts'
 import { mergeFiles, withWorkspaceInputs } from './workspace-files.ts'
-import { prepareVueExercise } from './vue-project.ts'
 import { projectT } from './project-i18n.ts'
 import { copyBrowserChecks } from './project-preview.ts'
-import { prepareProjectExercise, usesProjectPreview } from './project-exercise.ts'
+import { repairProjectExercise, usesProjectPreview } from './project-exercise.ts'
 import { isProjectEnvironment } from './project-recipe.ts'
 import type { Exercise, TestRun } from '../domain.ts'
 
@@ -86,24 +85,21 @@ async function verifyProjectPreview(exercise: Exercise, onStage?: Stage): Promis
   const initial = {
     files: exercise.files, solutionFiles: exercise.solutionFiles, browserChecks: exercise.browserChecks, fileName: exercise.fileName,
   }
-  const environment = exercise.runtime === 'project' ? exercise.environment : undefined
   return verifyWithRepair(initial, {
     async run(current) {
       onStage?.('building', current.fileName)
       const checks = copyBrowserChecks(current.browserChecks)
       const copyFiles = (files: NonNullable<Exercise['files']>) => files.map(({ path, content }) => ({ path, content }))
-      const solutionRun = await preview.verify(copyFiles(mergeFiles(current.files, current.solutionFiles)), checks, environment)
+      const solutionRun = await preview.verify(copyFiles(mergeFiles(current.files, current.solutionFiles)), checks, exercise.environment)
       if (solutionRun.exitCode === -1) throw new Error(solutionRun.compileError)
-      const starterRun = await preview.verify(copyFiles(current.files), checks, environment)
+      const starterRun = await preview.verify(copyFiles(current.files), checks, exercise.environment)
       if (starterRun.exitCode === -1) throw new Error(starterRun.compileError)
       return { solutionRun, starterRun }
     },
     starterFails: (run) => !run.compileError && failsSomething(run),
     async repair(current, runs) {
       const fix = await ai<Repair>('fixTests', { exercise: { ...exercise, ...current }, ...runs, runtime: exercise.runtime })
-      const project = environment
-        ? prepareProjectExercise({ ...exercise, ...current, ...fix, files: mergeFiles(current.files, fix.files) }, [], true)
-        : prepareVueExercise({ ...current, ...fix })
+      const project = repairProjectExercise({ ...exercise, ...current }, fix, true)
       if (!project) throw new Error(projectT('The generated project is incomplete.'))
       return { patch: project, note: fix.note || '' }
     },
@@ -150,9 +146,9 @@ async function verifyDocker(exercise: Exercise, language: string, onStage?: Stag
     async repair(current, runs) {
       const fix = await ai<Repair>('fixTests', { exercise: { ...exercise, ...current }, language, ...runs, runtime: 'docker' })
       if (isProjectEnvironment(language)) {
-        const project = prepareProjectExercise({ ...exercise, ...current, ...fix, files: mergeFiles(current.files, fix.files) }, [], false)
+        const project = repairProjectExercise({ ...exercise, ...current }, fix, false)
         if (!project) throw new Error(projectT('The generated project is incomplete.'))
-        return { patch: { ...project, testCommand: fix.testCommand || current.testCommand }, note: fix.note || '' }
+        return { patch: project, note: fix.note || '' }
       }
       return {
         patch: {

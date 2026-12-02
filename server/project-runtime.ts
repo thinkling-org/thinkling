@@ -6,9 +6,28 @@ import type { WorkspaceFile } from '../src/domain.ts'
 
 export const PROJECT_STARTER = '/opt/thinkling-starter'
 
-export function projectDockerfile(recipe: ProjectRecipe, common: string, environment: string) {
-  const run = (...args: string[]) => `RUN ${JSON.stringify(args)}`
-  if (recipe.toolchain === 'npm') return `FROM node:24-bookworm-slim
+export interface PreviewBuild {
+  command: string
+  outputDirectory: string
+}
+
+interface ProjectImage {
+  dockerfile: string
+  starterManifest: string
+  testExample: string
+  preview?: PreviewBuild
+  dependencyDirectory?: string
+}
+
+const run = (...args: string[]) => `RUN ${JSON.stringify(args)}`
+
+const toolchains: Record<ProjectRecipe['toolchain'], (recipe: ProjectRecipe, common: string, environment: string) => ProjectImage> = {
+  npm(recipe, common, environment) {
+    return {
+      starterManifest: 'package.json',
+      testExample: `npm run ${recipe.buildScript}`,
+      preview: { command: `npm run ${recipe.buildScript}`, outputDirectory: recipe.outputDirectory },
+      dockerfile: `FROM node:24-bookworm-slim
 ENV CI=1
 LABEL thinkling.project=${environment}
 WORKDIR /opt
@@ -16,16 +35,28 @@ ${run('npm', '--yes', 'create', `${recipe.initializer}@${recipe.version}`, 'thin
 ${run('npm', '--prefix', PROJECT_STARTER, 'install', '--ignore-scripts', '--no-audit', '--no-fund')}
 RUN mv /opt/thinkling-starter/node_modules /node_modules
 ENV PATH=/node_modules/.bin:$PATH
-${common}`
-
-  const release = recipe.version === 'latest' ? [] : [recipe.version]
-  return `FROM composer:2
+${common}`,
+    }
+  },
+  composer(recipe, common, environment) {
+    const release = recipe.version === 'latest' ? [] : [recipe.version]
+    return {
+      starterManifest: 'composer.json',
+      testExample: 'php tests/check.php',
+      dependencyDirectory: 'vendor',
+      dockerfile: `FROM composer:2
 LABEL thinkling.project=${environment}
 RUN apk add --no-cache bash curl
 ${run('composer', 'create-project', '--no-interaction', '--no-plugins', '--no-scripts', '--prefer-dist', recipe.initializer, PROJECT_STARTER, ...release)}
 ${common}
 RUN mv /opt/thinkling-starter/vendor /workspace/vendor
-`
+`,
+    }
+  },
+}
+
+export function projectImage(recipe: ProjectRecipe, common: string, environment: string) {
+  return toolchains[recipe.toolchain](recipe, common, environment)
 }
 
 /** Snapshot only the initializer's text files. Dependencies remain in Docker. */

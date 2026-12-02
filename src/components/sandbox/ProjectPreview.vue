@@ -91,7 +91,7 @@ defineExpose({ run })
 <template>
   <div class="project-preview">
     <div v-if="bridge" class="toolbar">
-      <code class="address">{{ preview?.address || 'Vue + Vite' }}</code>
+      <code class="address">{{ preview?.address || projectT('Project preview') }}</code>
       <UiButton size="sm" :title="projectT('Open Chromium DevTools')" :disabled="!rendered || busy" @click="openDevTools">DevTools</UiButton>
       <UiButton size="sm" :disabled="busy" @click="$emit('refresh')">{{ projectT('Build preview') }}</UiButton>
     </div>

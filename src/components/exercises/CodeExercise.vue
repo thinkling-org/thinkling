@@ -7,7 +7,7 @@ import SandboxIDE from '../SandboxIDE.vue'
 import { RUNNABLE } from '../../lib/runner.ts'
 import { wsIdFor } from '../../lib/sandbox.ts'
 import { mergeFiles } from '../../lib/workspace-files.ts'
-import { usesProjectPreview } from '../../lib/project-exercise.ts'
+import { usesProjectPreview, usesSandbox } from '../../lib/project-exercise.ts'
 import { useApp } from '../../stores/app.ts'
 import type { CodeIssue, Exercise } from '../../domain.ts'
 
@@ -39,7 +39,7 @@ const languageLabel = computed(() => LANGUAGES[language.value]?.label || languag
 const ext = computed(() => LANGUAGES[language.value]?.ext || 'txt')
 const fileName = computed(() => props.exercise.fileName || `solution.${ext.value}`)
 const providerName = computed(() => app.settings.provider === 'codex' ? 'Codex' : 'Claude')
-const sandboxMode = computed(() => props.exercise.runtime === 'docker' || usesProjectPreview(props.exercise.runtime))
+const sandboxMode = computed(() => usesSandbox(props.exercise.runtime))
 const seedFiles = computed(() => mergeFiles(props.exercise.files, props.exercise.testFiles))
 const testPaths = computed(() => (props.exercise.testFiles || []).map((file) => file.path))
 const mainFile = computed(() => props.exercise.fileName || props.exercise.files?.[0]?.path || '')

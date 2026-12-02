@@ -12,7 +12,7 @@ import { languageName } from '../src/lib/languages.ts'
 import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
 import { ACTIVITY_TYPES, DATASET_FILE, includePlannedActivity, plannedActivity } from './lesson-activities.ts'
 import { BROWSER_CHECK_ACTIONS } from '../src/lib/project-checks.ts'
-import { PROJECT_LESSON_CARDS } from '../src/lib/project-exercise.ts'
+import { PROJECT_LESSON_CARDS, usesProjectPreview } from '../src/lib/project-exercise.ts'
 import { PROJECT_TOOLCHAINS, type PreparedProject, type ProjectRecipe } from '../src/lib/project-recipe.ts'
 import type { CodeTrace, Exercise, ExerciseStage, LessonActivity, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 
@@ -228,7 +228,7 @@ Return the complete revised plan.`,
 
 const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum: values })
 const fileArr = arr(obj({ path: str, content: str }))
-const vueChecks = arr(obj({
+const browserChecksSchema = arr(obj({
   name: str,
   steps: arr(obj({ action: enumString(...BROWSER_CHECK_ACTIONS), selector: str, value: str })),
 }))
@@ -255,8 +255,8 @@ function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime
     title: str, codeLanguage: str, requirements: arr(str), expectedOutput: str, fileName: str, ...feedback,
     syntax: arr(obj({ title: str, code: str, explanation: str })),
     ...(activity === 'dataset' && { usesDataset: bool }),
-    ...(runtime === 'vue' || runtime === 'project'
-      ? { files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks }
+    ...(usesProjectPreview(runtime)
+      ? { files: fileArr, solutionFiles: fileArr, browserChecks: browserChecksSchema }
       : runtime === 'docker'
       ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
       : { starterCode: str, tests: str, solution: str }),
@@ -300,16 +300,10 @@ function codeRules(lang: string, runtime?: Runtime, environment = lang, project?
 - This is a runnable project. Use actual framework source files and visible changes in its output.
 - "files": complete contents of just the starter files that differ from the supplied project. "fileName": exact learner-editable path from "files". "solutionFiles": complete contents of the changed solution files. Keep the starter manifest, lockfile, build script and installed dependencies intact. Source must build offline and any assets must be local.
 - "browserChecks": 2–4 deterministic browser checks. Each { name, steps } starts on a fresh page with cleared storage. Use click, fill, submit, expectText, expectValue, expectCount and expectVisible. There is no reload step. Prefer semantic selectors or stable selectors already in the project. Supply any test hooks in the starter. Assert the behavior in the learning goal and use expectVisible when visibility matters. Use an empty value for click, submit and expectVisible. Every check needs an assertion. Compile both versions; the starter fails at least one assertion and the reference passes all checks.`
-  if (project?.toolchain === 'composer' && runtime === 'docker') return `
-- Use the real PHP starter and its installed Composer dependencies in /workspace. Base the exercise on framework behavior such as resolving a route, rendering a view, validating input, or returning a response.
-- "files": complete contents of only the changed starter files. "fileName": exact learner-editable path from "files". "solutionFiles": complete contents of only the changed solution files. Keep the Composer manifest and lockfile intact. Use local or in-memory test data and supply any configuration the exercise needs.
-- "testFiles": a small PHP harness under tests/ (for example bootstrap the app and send a request through its HTTP kernel). "testCommand": one command such as php tests/check.php. Print PASS <name> or FAIL <name> :: <reason> for each check; exit 0 only when all pass. Starter files must run and fail at least one check; the reference must pass all checks.`
-  if (runtime === 'vue') return `
-- All code tasks run in an offline Vue 3 + Vite project with Vue Router and Pinia installed. Use real Single-File Components, Composition API and <script setup>.
-- "files": include src/App.vue as a complete, compiling component and any other needed source files under src/ (for example src/components/Item.vue or src/composables/useItems.js). Thinkling supplies package.json, vite.config.mjs, index.html and a default src/main.js mounting App.vue. Include your own src/main.js if a router or Pinia needs to be installed. Use JavaScript or TypeScript as appropriate. Omit external requests and CDN assets.
-- "fileName": the exact path to the main learner-editable file. "solutionFiles": complete contents of only the changed or added source files.
-- "browserChecks": 2–4 deterministic browser checks. Each { name, steps } starts on a fresh page. Each step has action, selector (CSS), and value (string). Use click for buttons, fill for form controls, submit for a form, expectText for exact text with whitespace collapsed, expectValue for the input value, expectCount for the match count as a string, and expectVisible for visibility. For click, submit and expectVisible use an empty value. Use stable data attributes in the starter and solution. Every check needs an assertion. The starter must compile and fail at least one assertion. The solution must pass.
-- Use a visible change from the first practice card that involves code. Prefer local interactions and CSS selectors over timers, files downloaded from the network and dependencies outside the supplied set.`
+  if (project && runtime === 'docker') return `
+- Use the supplied project starter and its installed dependencies in /workspace. Base the exercise on framework behavior, such as resolving a route, rendering a view, validating input, or returning a response.
+- "files": complete contents of only the changed starter files. "fileName": exact learner-editable path from "files". "solutionFiles": complete contents of only the changed solution files. Keep the dependency manifest and lockfile intact. Use local or in-memory test data and supply any configuration the exercise needs.
+- "testFiles": a small native test harness under tests/ that exercises the real framework. "testCommand": one local command, for example \`${envFor(environment)?.testExample || 'bash tests/run.sh'}\`. Print PASS <name> or FAIL <name> :: <reason> for each check; exit 0 only when all pass. Starter files must run and fail at least one check; the reference must pass all checks.`
   if (runtime === 'docker') {
     const env = envFor(environment)
     return `
@@ -356,7 +350,7 @@ export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots,
   const lang = plan.language || 'javascript'
   const domain = planDomain(plan)
   const assessment = lesson.kind === 'test'
-  const projectLesson = !!project || runtime === 'vue' || runtime === 'project'
+  const projectLesson = !!project || usesProjectPreview(runtime)
   const guidedProject = projectLesson && (lesson.kind === 'code' || lesson.kind === 'mixed')
   const design = lesson.kind === 'design'
   const fallback = domain === 'machine-learning' && !assessment
@@ -416,7 +410,7 @@ ${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding
 - A "learn" card is a read-only worked example. Introduce what to look at in the displayed snippet, explain how it works, and state what it would produce. Give the learner enough context to read the example on this screen. Do not ask them to open, edit or save files, enter commands, or operate the preview on a knowledge card.
 - Each "code" card opens a separate workspace in the editor with the earlier features the task needs. Put instructions for editing and running the project on these cards only. Build each starter so the learner can begin at the stated task without copying the previous example.
 - Keep test IDs, selectors, fixture names and test harness details out of learner-facing prompts, requirements, quiz answers and flashcards unless they are an explicit learning goal. Describe the effect the learner should see.
-- Leave build status and test verification status to the app. ${runtime === 'project' || runtime === 'vue' ? 'On code cards, use the Build preview action when the learner needs to see an edit. Saving alone does not rebuild the preview.' : 'On code cards, use the actual run or test command when directing the learner to verify a result.'}
+- Leave build status and test verification status to the app. ${usesProjectPreview(runtime) ? 'On code cards, use the Build preview action when the learner needs to see an edit. Saving alone does not rebuild the preview.' : 'On code cards, use the actual run or test command when directing the learner to verify a result.'}
 `
     : ''
   const starterContext = project
@@ -444,7 +438,7 @@ Follow the schema for each card type. Use an empty string or array for inapplica
 ${assessment ? '' : `- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to ${guidedProject ? 14 : 8} lines of example code where useful, a brief explanation and 2–3 key points.\n`}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
 - "open": one question, a concise reference answer and a key point per criterion.
 ${design ? '' : `- "code": ${guidedProject ? '1–3 requirements tied to the learning goal' : '3–5 requirements'}. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
-${codeRules(lang, runtime, sandboxEnvironment(plan), project ? plan.project : undefined)}\n`}${visualization}${interaction}
+${codeRules(lang, runtime, project?.environment ?? sandboxEnvironment(plan), project ? plan.project : undefined)}\n`}${visualization}${interaction}
 - Give 2–4 concise flashcards for the key concepts.
 
 ## Context
@@ -489,17 +483,16 @@ export function fixTestsTask({ exercise, language, solutionRun, starterRun, runt
   runtime?: Runtime
 }) {
   const lang = language || exercise.codeLanguage || 'javascript'
-  if (runtime === 'vue' || runtime === 'project') {
-    const vue = runtime === 'vue'
+  if (usesProjectPreview(runtime)) {
     return {
-      schema: obj({ files: fileArr, solutionFiles: fileArr, browserChecks: vueChecks, note: str }),
+      schema: obj({ files: fileArr, solutionFiles: fileArr, browserChecks: browserChecksSchema, note: str }),
       prompt: `Repair this project exercise using the actual Chromium test output. Preserve requirements and make the starter compile while failing a check. Make the reference solution pass all checks.
 
 ${exercise.prompt}
 ${(exercise.requirements || []).join('\n')}
 
 Starter source files:
-${fmtFiles(exercise.files?.filter(({ path }) => vue ? path.startsWith('src/') : path === exercise.fileName))}
+${fmtFiles(exercise.files?.filter(({ path }) => path === exercise.fileName))}
 Solution changes:
 ${fmtFiles(exercise.solutionFiles)}
 Browser checks: ${JSON.stringify(exercise.browserChecks)}

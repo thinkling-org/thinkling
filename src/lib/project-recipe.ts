@@ -1,4 +1,4 @@
-import type { WorkspaceFile } from '../domain.ts'
+import type { Runtime, WorkspaceFile } from '../domain.ts'
 
 export const PROJECT_TOOLCHAINS = ['npm', 'composer'] as const
 
@@ -14,6 +14,10 @@ export interface ProjectRecipe {
 export interface PreparedProject {
   environment: string
   files: WorkspaceFile[]
+}
+
+export function projectRuntime(recipe: ProjectRecipe): Runtime {
+  return recipe.buildScript ? 'project' : 'docker'
 }
 
 const npmInitializer = /^(?:@[a-z\d][a-z\d._-]*\/)?[a-z\d][a-z\d._-]*$/

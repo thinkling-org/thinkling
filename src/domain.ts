@@ -8,7 +8,7 @@ export type ExerciseStage = 'learn' | 'practice' | 'check' | 'challenge'
 import type { BrowserCheck } from './lib/project-checks.ts'
 import type { ProjectRecipe } from './lib/project-recipe.ts'
 
-export type Runtime = 'browser' | 'docker' | 'review' | 'vue' | 'project'
+export type Runtime = 'browser' | 'docker' | 'review' | 'project'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 /** Subject area of a plan. It picks the sandbox image and the lesson rules; plans made before domains count as programming. */
 export type PlanDomain = 'programming' | 'machine-learning'
@@ -80,7 +80,7 @@ export interface PlanDescription {
   levelSummary: string
   language: string
   framework?: string
-  project?: ProjectRecipe
+  project?: ProjectRecipe | null
   /** Missing in plans made before domains existed: programming. */
   domain?: PlanDomain
   durationWeeks: number

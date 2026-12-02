@@ -9,12 +9,12 @@ export interface DesktopProjectPreview {
   open(workspace: string): Promise<ProjectPreview>
   resize(id: string, bounds: PreviewBounds): Promise<void>
   run(id: string, checks?: BrowserCheck[]): Promise<ProjectRun>
-  verify(files: WorkspaceFile[], checks: BrowserCheck[], environment?: string): Promise<TestRun>
+  verify(files: WorkspaceFile[], checks: BrowserCheck[], environment: string): Promise<TestRun>
   devTools(id: string): Promise<void>
   close(id: string): Promise<void>
 }
 
-/** Strip Vue's reactive wrappers before sending an exercise across Electron IPC. */
+/** Copy reactive data into plain objects before sending it across Electron IPC. */
 export function copyBrowserChecks(checks: readonly BrowserCheck[]): BrowserCheck[] {
   return checks.map(({ name, steps }) => ({ name, steps: steps.map((step) => ({ ...step })) }))
 }

@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { dataDirectory } from './data-directory.ts'
+import { migrateProjectState } from './project-compat.ts'
 import type { PersistedState, ProviderId, Settings } from '../src/domain.ts'
 
 const DATA_DIR = dataDirectory()
@@ -26,12 +27,12 @@ export function readState(): StoredState {
   } catch {
     data = {}
   }
-  cache = { ...data, settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } }
+  cache = migrateProjectState({ ...data, settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } })
   return cache
 }
 
 export function writeState(next: StateInput): StoredState {
-  const state = { ...next, settings: { ...DEFAULT_SETTINGS, ...(next.settings || {}) } }
+  const state = migrateProjectState({ ...next, settings: { ...DEFAULT_SETTINGS, ...(next.settings || {}) } })
   const tmp = `${DB_FILE}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(state, null, 1))
   fs.renameSync(tmp, DB_FILE)

@@ -5,7 +5,7 @@ import type { PreviewBounds, ProjectRun } from '../src/lib/project-preview.ts'
 import { validBrowserChecks } from '../src/lib/project-checks.ts'
 import type { BrowserCheck } from '../src/lib/project-checks.ts'
 import type { TestRun, WorkspaceFile } from '../src/domain.ts'
-import { isProjectEnvironment, projectSourcePath } from '../src/lib/project-recipe.ts'
+import { projectSourcePath } from '../src/lib/project-recipe.ts'
 import { servePreview } from './project-preview-server.ts'
 import { checkProjectInBrowser } from './browser-checks.ts'
 
@@ -54,7 +54,7 @@ const compileError = (error: string, unavailable = false): TestRun =>
   ({ results: [], compileError: error, exitCode: unavailable ? -1 : 1 })
 
 async function checkPublishedProject(server: PreviewServer, checks: BrowserCheck[]) {
-  const connection = secureSession('thinkling-vue-verification', server)
+  const connection = secureSession('thinkling-project-verification', server)
   const window = new BrowserWindow({
     show: false, width: 900, height: 720,
     webPreferences: { ...previewPreferences(connection.isolated), backgroundThrottling: false, devTools: false },
@@ -111,7 +111,7 @@ function createPreview(owner: BrowserWindow, workspace: string, server: PreviewS
         busy = false
       }
     },
-    devTools() { if (rendered) page.openDevTools({ mode: 'detach', title: 'Thinkling · Vue' }) },
+    devTools() { if (rendered) page.openDevTools({ mode: 'detach', title: 'Thinkling · Project preview' }) },
     close() {
       closed = true
       if (!owner.isDestroyed()) owner.contentView.removeChildView(view)
@@ -172,13 +172,12 @@ export function registerProjectPreview(owner: BrowserWindow, hostOrigin: string)
     run: (id: unknown, checks?: BrowserCheck[]) => getPreview(id).run(checks),
     devTools: (id: unknown) => getPreview(id).devTools(),
     close(id: unknown) { if (active?.id === id) closeActive() },
-    async verify(files: unknown, checks: unknown, environment?: unknown) {
+    async verify(files: unknown, checks: unknown, environment: unknown) {
       validateFiles(files)
       if (!validBrowserChecks(checks)) throw new Error('Invalid browser checks')
-      const selectedEnvironment = isProjectEnvironment(environment) ? environment : undefined
-      if (environment !== undefined && !selectedEnvironment) throw new Error('Invalid project environment')
+      if (typeof environment !== 'string' || !environment) throw new Error('Invalid project environment')
       const { buildProjectSnapshot } = await import('../server/sandbox.ts')
-      const build = await buildProjectSnapshot(files, selectedEnvironment)
+      const build = await buildProjectSnapshot(files, environment)
       if ('error' in build) return compileError(build.error, build.unavailable)
       const server = await servePreview()
       try {

@@ -1,5 +1,6 @@
 import { describeVisualization, readInteraction, readLessonVisualization } from '../blocks/registry.ts'
 import type { Exercise, ExerciseResult, TestRun, WorkspaceFile } from '../domain.ts'
+import { usesSandbox } from './project-exercise.ts'
 
 export function buildLessonChatContext({ exercise, answer, result, title, moduleTitle, experience, files, testRun }: {
   exercise: Exercise
@@ -22,7 +23,7 @@ export function buildLessonChatContext({ exercise, answer, result, title, module
   } else if (exercise.type === 'code') {
     parts.push(`Exercise: ${exercise.title}\n${exercise.prompt}\nRequirements: ${(exercise.requirements || []).join('; ')}`)
     if (exercise.expectedOutput) parts.push(`Expected output:\n\`\`\`\n${exercise.expectedOutput}\n\`\`\``)
-    if (exercise.runtime === 'docker' || exercise.runtime === 'vue' || exercise.runtime === 'project') {
+    if (usesSandbox(exercise.runtime)) {
       parts.push(files?.length
         ? `Current learner workspace files:\n${files.map((file) => `### ${file.path}\n\`\`\`\n${file.content}\n\`\`\``).join('\n\n')}`
         : 'Current workspace files are unavailable. Do not assume the learner code is empty.')

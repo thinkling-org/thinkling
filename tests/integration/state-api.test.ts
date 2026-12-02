@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, rmdir } from 'node:fs/promises'
+import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -118,6 +118,41 @@ function saveState(origin: string, state: object) {
 }
 
 describe('state API', () => {
+  it('loads saved Vue workspaces through the shared project mode without changing their IDs', async () => {
+    const starter = [{ path: 'src/App.vue', content: '<template><h1>Books</h1></template>' }]
+    const oldState = {
+      settings: { locale: 'en' },
+      plan: { framework: 'vue', language: 'javascript', createdAt: 123 },
+      lessons: {
+        first: {
+          format: 4, runtime: 'vue', exercises: [
+            { id: 'first-vue-old-e0', type: 'code', runtime: 'vue', files: starter },
+            { id: 'first-v4-e1', type: 'open' },
+          ],
+        },
+      },
+    }
+    await writeFile(join(dataDirectory, 'db.json'), JSON.stringify(oldState))
+    const origin = await runServer(['en'])
+    const read = async () => (await fetch(`${origin}/api/state`)).json()
+    const migrated = await read()
+    expect(migrated.plan).toMatchObject({
+      createdAt: 123, project: { toolchain: 'npm', options: ['--template', 'vue', '--no-interactive'] },
+    })
+    expect(migrated.lessons.first).toMatchObject({
+      runtime: 'project', projectRecipe: JSON.stringify(migrated.plan.project),
+      exercises: [
+        { id: 'first-vue-old-e0', runtime: 'project', environment: 'vue-preview', files: starter },
+        { id: 'first-v4-e1', type: 'open' },
+      ],
+    })
+    expect((await saveState(origin, migrated)).ok).toBe(true)
+    expect(await read()).toEqual(migrated)
+
+    await saveState(origin, { ...migrated, plan: { ...migrated.plan, project: null } })
+    expect((await read()).plan.project).toBeNull()
+  })
+
   it('persists the detected desktop locale and reuses it after restarting the server', async () => {
     const firstServer = await runServer(['und', 'pl-pl'])
     const firstState = await fetch(`${firstServer}/api/state`, { headers: { 'Accept-Language': 'en-US' } })
