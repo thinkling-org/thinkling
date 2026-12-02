@@ -6,7 +6,7 @@ import './styles/base.css'
 import App from './App.vue'
 import { router } from './router.ts'
 import { useApp } from './stores/app.ts'
-import { configureLocale, uiLocale } from './lib/i18n.ts'
+import { configureLocale, t, uiLocale } from './lib/i18n.ts'
 import { loadInstalledBlocks } from './blocks/installed.ts'
 
 const app = createApp(App)
@@ -15,7 +15,10 @@ app.use(pinia)
 
 const store = useApp(pinia)
 configureLocale(() => store.settings.locale)
-window.flushThinklingSave = () => store.saveNow()
+window.flushThinklingSave = async () => {
+  if (!store.loaded) throw new Error(t('Couldn\'t load saved state'))
+  return store.saveNow()
+}
 
 // Plugins load in parallel with the saved state. A slow plugin must not hold the app
 // back: lessons pick it up when it arrives, because the installed blocks are reactive.

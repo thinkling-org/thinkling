@@ -80,6 +80,23 @@ async function click(wrapper: VueWrapper, label: string) {
 }
 
 describe('guided learning loop', () => {
+  it('labels the transition from a knowledge card to the project editor', async () => {
+    const [learn, , practice, modify, , check] = app.lessons.lesson.exercises
+    app.lessons.lesson.exercises = [learn, ...[practice, modify, check].map((exercise) => ({ ...exercise, runtime: 'project' as const }))]
+    app.docker = { available: true }
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/lesson/:id', component: LessonView }] })
+    await router.push('/lesson/lesson')
+    const wrapper = mount(LessonView, { global: { plugins: [pinia, router], stubs: {
+      AskDrawer: { template: '<div />', methods: { reset() {} } },
+    } } })
+    await flushPromises()
+    await click(wrapper, 'Start learning')
+    expect(wrapper.find('.code-exercise').exists()).toBe(false)
+    await click(wrapper, 'Open editor')
+    expect(wrapper.find('.code-exercise').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Complete one return expression.')
+  })
+
   it('progresses from small attempts and optional help to a similar check, keeping practice out of grades', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/lesson/:id', component: LessonView }] })
     await router.push('/lesson/lesson')

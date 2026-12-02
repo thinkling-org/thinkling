@@ -36,6 +36,34 @@ describe('code comparison with the tutor', () => {
     expect(wrapper.findAll('.variants button')[1].attributes('aria-pressed')).toBe('true')
   })
 
+  it('highlights Vue template, script and style in both variants', async () => {
+    const component = [
+      '<script setup>',
+      'const count = ref(0)',
+      '</script>',
+      '<template>',
+      '  <button type="button">{{ count }}</button>',
+      '</template>',
+      '<style scoped>',
+      'button { color: teal; }',
+      '</style>',
+    ].join('\n')
+    const wrapper = mount(CodeComparison, { props: {
+      codeLanguage: 'vue',
+      config: { variants: [
+        { label: 'No handler', code: component, outcome: 'The count stays the same.' },
+        { label: 'With handler', code: component.replace('type="button"', 'type="button" @click="count++"'), outcome: 'The count changes.' },
+      ] },
+    } })
+
+    expect(wrapper.get('.ln .hljs-keyword').text()).toBe('const')
+    expect(wrapper.get('.ln .hljs-attribute').text()).toBe('color')
+    expect(wrapper.findAll('.ln .hljs-name').map((token) => token.text())).toContain('button')
+    await wrapper.findAll('.variants button')[1].trigger('click')
+    expect(wrapper.findAll('.ln .hljs-attr').map((token) => token.text())).toContain('click')
+    expect(wrapper.get('.ln .hljs-keyword').text()).toBe('const')
+  })
+
   it('repositions after code layout changes and disconnects its observer on unmount', async () => {
     let resized!: ResizeObserverCallback
     const disconnect = vi.fn()

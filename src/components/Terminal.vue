@@ -12,8 +12,9 @@ const el = ref(null)
 const status = ref('connecting') // connecting | open | closed
 let term = null
 let fit = null
-let sock = null
+let sock: WebSocket | null = null
 let ro = null
+const queuedCommands: string[] = []
 
 function send(obj) {
   if (sock?.readyState === 1) sock.send(JSON.stringify(obj))
@@ -21,13 +22,19 @@ function send(obj) {
 
 function connect() {
   status.value = 'connecting'
-  sock = new WebSocket(terminalUrl(props.wsId))
-  sock.onopen = () => {
+  const connection = new WebSocket(terminalUrl(props.wsId))
+  sock = connection
+  connection.onopen = () => {
+    if (sock !== connection) return
     status.value = 'open'
     doFit()
+    for (const command of queuedCommands.splice(0)) send({ t: 'i', d: command })
   }
-  sock.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : '')
-  sock.onclose = () => {
+  connection.onmessage = ({ data }) => {
+    if (sock === connection) term.write(typeof data === 'string' ? data : '')
+  }
+  connection.onclose = () => {
+    if (sock !== connection) return
     status.value = 'closed'
     term?.write(t('\r\n\u001b[90m[session ended — click “Reconnect”]\u001b[0m\r\n'))
   }
@@ -41,9 +48,11 @@ function doFit() {
   } catch {}
 }
 
-/** Send a command to the terminal, for example from the Run tests button. */
-function run(cmd) {
-  send({ t: 'i', d: cmd + '\r' })
+/** Run an IDE command as soon as the terminal connection can accept it. */
+function run(command: string) {
+  const input = `${command}\r`
+  if (sock?.readyState === 1) send({ t: 'i', d: input })
+  else queuedCommands.push(input)
   term?.focus()
 }
 
@@ -94,8 +103,10 @@ watch(
 
 onBeforeUnmount(() => {
   ro?.disconnect()
+  const connection = sock
+  sock = null
   try {
-    sock?.close()
+    connection?.close()
   } catch {}
   term?.dispose()
 })

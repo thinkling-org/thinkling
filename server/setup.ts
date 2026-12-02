@@ -9,7 +9,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { providerStatus, providerAuth, providerModels, clearProviderCaches } from './providers.ts'
-import { readState } from './store.ts'
+import { readSettings } from './store.ts'
 import { dataDirectory } from './data-directory.ts'
 import * as SB from './sandbox.ts'
 import type { SetupJob } from '../src/domain.ts'
@@ -425,7 +425,7 @@ export function registerSetup(app: Express, root: string) {
   const P = paths(root)
 
   app.get('/api/setup/status', async (_req, res) => {
-    const s = readState().settings
+    const s = readSettings()
     const [docker, claude, codex, claudeAuth, codexAuth] = await Promise.all([
       dockerProbe(),
       providerStatus('claude', s.claudeBin),
@@ -463,21 +463,21 @@ export function registerSetup(app: Express, root: string) {
   }
 
   app.post('/api/setup/jobs/:kind', (req, res) => {
-    const make = KINDS[req.params.kind]
-    if (!make) return res.status(404).json({ error: t('Unknown task') })
+    const kind = req.params.kind
+    if (!Object.hasOwn(KINDS, kind)) return res.status(404).json({ error: t('Unknown task') })
     let fn
     try {
-      fn = make(req.body)
+      fn = KINDS[kind](req.body)
     } catch (err) {
       return res.status(400).json({ error: err.message })
     }
-    res.json(jobView(startJob(req.params.kind, fn)))
+    res.json(jobView(startJob(kind, fn)))
   })
 
   app.get('/api/providers/:id/models', async (req, res) => {
     const id = req.params.id
     if (id !== 'claude' && id !== 'codex') return res.status(404).json({ error: t('Unknown provider') })
-    const s = readState().settings
+    const s = readSettings()
     res.json(await providerModels(id, id === 'codex' ? s.codexBin : s.claudeBin))
   })
 

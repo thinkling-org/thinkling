@@ -51,6 +51,20 @@ describe('sandbox workspace lifecycle and persistence', () => {
     expect(ws.isTest('test/example.py')).toBe(true)
   })
 
+  it('keeps the most recently selected file active when another file read finishes later', async () => {
+    const { ws } = await open()
+    const slowFile = deferred<{ content: string; mtime: number }>()
+    vi.mocked(sandbox.read).mockReturnValueOnce(slowFile.promise)
+
+    const firstSelection = ws.openFile('slow.py')
+    await ws.openFile('current.py')
+    slowFile.resolve({ content: 'late file', mtime: 1 })
+    await firstSelection
+
+    expect(ws.active.value).toBe('current.py')
+    expect(ws.tabs.value).toEqual(['main.py', 'current.py'])
+  })
+
   it('shows an open error and supports retrying', async () => {
     vi.mocked(sandbox.open).mockRejectedValueOnce(new Error('Docker unavailable'))
     const { ws } = await open()
@@ -164,6 +178,25 @@ describe('sandbox workspace lifecycle and persistence', () => {
     expect(sandbox.open).toHaveBeenLastCalledWith('lesson', 'python', [], expect.objectContaining({ reset: true }))
     expect(ws.activeFile.value).toMatchObject({ content: 'original', dirty: false })
     expect(sandbox.write).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a closing editor to save before reopening the same draft', async () => {
+    const { ws, wrapper } = await open()
+    const writing = deferred<{ mtime: number }>()
+    vi.mocked(sandbox.write).mockReturnValueOnce(writing.promise)
+    ws.edit('main.py', 'my draft')
+    wrapper.unmount()
+
+    const reopened = mountComposable(() => useSandboxWorkspace(options))
+    await flushPromises()
+    expect(sandbox.open).toHaveBeenCalledTimes(1)
+
+    vi.mocked(sandbox.read).mockResolvedValueOnce({ content: 'my draft', mtime: 2 })
+    writing.resolve({ mtime: 2 })
+    await flushPromises()
+
+    expect(reopened.result.activeFile.value?.content).toBe('my draft')
+    expect(sandbox.open).toHaveBeenCalledTimes(2)
   })
 
   it('normalizes new paths, refreshes the tree and opens the created file', async () => {

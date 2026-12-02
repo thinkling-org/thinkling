@@ -7,10 +7,11 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { PROJECT_ROOT } from './project-path.ts'
 import { providerStatus, runAI } from './providers.ts'
-import { readState, writeState } from './store.ts'
+import { readSettings, StoredStateError, writeState } from './store.ts'
 import * as P from './prompts.ts'
 import { WebSocketServer } from 'ws'
 import * as SB from './sandbox.ts'
+import * as workspaceFiles from './workspace-files.ts'
 import { registerDictation } from './dictation.ts'
 import { registerSetup, features } from './setup.ts'
 import { registerPlugins } from './plugins.ts'
@@ -47,7 +48,7 @@ routes.put('/api/state', (req, res) => {
 // --------------------------------------------------------------- provider status
 
 routes.get('/api/status', async (req, res) => {
-  const s = readState().settings
+  const s = readSettings()
   const [claude, codex, feat] = await Promise.all([
     providerStatus('claude', s.claudeBin),
     providerStatus('codex', s.codexBin),
@@ -107,7 +108,7 @@ routes.post('/api/ai/:task', async (req, res) => {
   let lastProgress = { chars: 0, partial: '' }
   const tick = setInterval(() => send({ type: 'progress', chars: lastProgress.chars, elapsed: Date.now() - started }), 1000)
 
-  const s = readState().settings
+  const s = readSettings()
   const provider = req.body?.provider || s.provider
   const system = P.withResponseLanguage(task.system, localeForRequest(req))
   const effort = req.body?.effort ?? (s.effort || (req.params.task === 'trace' ? 'low' : undefined))
@@ -188,35 +189,30 @@ routes.post('/api/sandbox/prepare', wrap(async (req) => {
   return { ok: true }
 }))
 
+routes.post('/api/sandbox/projects', wrap((req) => SB.prepareProject(req.body?.recipe, req.body?.planId)))
+
 routes.post('/api/sandbox/open', (req, res) =>
   ndjson(res, async (progress) => {
     const { wsId, language, files, reset } = req.body || {}
-    SB.safeId(wsId)
-    const env = SB.envFor(language)
-    if (!env) throw new Error(t('No environment for language: {0}', [language]))
-    const seeded = SB.seedWorkspace(wsId, files, { lang: language, reset: !!reset })
-    if (reset) await SB.stopWorkspace(wsId)
-    await SB.ensureContainer(wsId, language, progress)
-    return { seeded, env: env.label, scriptCommand: env.scriptCommand, files: SB.listFiles(wsId) }
+    return SB.openWorkspace({ wsId, language, files, reset: !!reset }, progress)
   }),
 )
 
-routes.get('/api/sandbox/:ws/files', wrap((req) => SB.listFiles(SB.safeId(req.params.ws))))
-routes.get('/api/sandbox/:ws/file', wrap((req) => SB.readFile(req.params.ws, req.query.path)))
-routes.post('/api/sandbox/:ws/file', wrap((req) => SB.createFile(req.params.ws, req.body?.path)))
-routes.put('/api/sandbox/:ws/file', wrap((req) => SB.writeFile(req.params.ws, req.body?.path, req.body?.content)))
-routes.delete('/api/sandbox/:ws/file', wrap((req) => (SB.deletePath(req.params.ws, req.query.path), { ok: true })))
+routes.get('/api/sandbox/:ws/files', wrap((req) => workspaceFiles.listFiles(req.params.ws)))
+routes.get('/api/sandbox/:ws/file', wrap((req) => workspaceFiles.readFile(req.params.ws, req.query.path)))
+routes.post('/api/sandbox/:ws/file', wrap((req) => workspaceFiles.createFile(req.params.ws, req.body?.path)))
+routes.put('/api/sandbox/:ws/file', wrap((req) => workspaceFiles.writeFile(req.params.ws, req.body?.path, req.body?.content)))
+routes.delete('/api/sandbox/:ws/file', wrap((req) => {
+  workspaceFiles.deletePath(req.params.ws, req.query.path)
+  return { ok: true }
+}))
 
 routes.post(
   '/api/sandbox/:ws/run',
-  wrap(async (req) => {
-    const meta = SB.readMeta(req.params.ws)
-    if (!meta) throw new Error(t('Workspace does not exist'))
-    const run = await SB.execIn(req.params.ws, meta.lang, String(req.body?.cmd || ''), {
-      timeoutSec: 90, artifacts: req.body?.artifacts === true,
-    })
-    return req.body?.parse ? { ...run, ...SB.parseTestOutput(run.output, run.exitCode) } : run
-  }),
+  wrap((req) => SB.runWorkspaceCommand(req.params.ws, String(req.body?.cmd || ''), {
+    parse: !!req.body?.parse,
+    artifacts: req.body?.artifacts === true,
+  })),
 )
 
 routes.post('/api/sandbox/verify', (req, res) =>
@@ -249,6 +245,11 @@ export async function startServer({ host, port, resourceRoot = PROJECT_ROOT, sys
   registerSetup(app, resourceRoot)
   registerPlugins(app)
   app.use(routes)
+  app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!(error instanceof StoredStateError)) return next(error)
+    const message = error.operation === 'read' ? t('Couldn\'t load saved state') : t('Couldn\'t save the file.')
+    res.status(503).json({ error: message })
+  })
 
   const index = path.join(DIST, 'index.html')
   const hasFrontend = fs.existsSync(index)

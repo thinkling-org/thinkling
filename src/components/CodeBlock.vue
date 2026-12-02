@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { highlightLines, normalizeLang } from '../lib/markdown.ts'
+import { highlightLines, snippetLanguage } from '../lib/markdown.ts'
 import { activeTerm, closeCodeDefinitionSoon, keepCodeDefinitionOpen, linkCodeTerms } from '../lib/glossary.ts'
 import { markCodeTokens } from '../lib/code-tokens.ts'
 
@@ -17,7 +17,7 @@ const props = defineProps({
 const emit = defineEmits(['token'])
 const listing = ref(null)
 const lines = computed(() => {
-  const language = normalizeLang(props.language)
+  const language = snippetLanguage(props.fileName, props.language)
   return highlightLines(props.code, language).map((line) => props.tokens.length
     ? markCodeTokens(line, props.tokens, props.activeToken)
     : linkCodeTerms(line, language))

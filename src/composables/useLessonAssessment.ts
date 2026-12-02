@@ -1,21 +1,36 @@
 import type { Ref } from 'vue'
-import type { CodeIssue, CodeReview, Exercise, ExerciseResult, Grade, LessonMastery, TestRun, WorkspaceFile } from '../domain.ts'
+import type { CodeIssue, CodeReview, Exercise, ExerciseResult, Grade, TestRun, Verdict, WorkspaceFile } from '../domain.ts'
+
+import { t } from '../lib/i18n.ts'
+import { computed, reactive, shallowRef, watch } from 'vue'
+import { useApp } from '../stores/app.ts'
+import { ai } from '../lib/api.ts'
+import { exerciseProgress, summarizeExerciseAssessment, type AssessedAnswer } from '../lib/exercise-assessment.ts'
+import { allTestsPassed } from '../lib/runner.ts'
+import { projectT } from '../lib/project-i18n.ts'
+import { usesProjectChecks } from '../lib/project-exercise.ts'
+import { gradeInteraction } from '../blocks/registry.ts'
+import type { GradeResult } from '../blocks/types.ts'
+import { play, prepareSfx } from '../lib/sfx.ts'
 
 interface ExerciseEditor {
+  ready: boolean
   runnable: boolean
   runAll(): Promise<TestRun> | undefined
   getFiles(): Promise<WorkspaceFile[]>
   showReview(): void
 }
 
-import { t } from '../lib/i18n.ts'
-import { computed, reactive, shallowRef, watch } from 'vue'
-import { useApp } from '../stores/app.ts'
-import { ai } from '../lib/api.ts'
-import { allTestsPassed } from '../lib/runner.ts'
-import { gradeInteraction } from '../blocks/registry.ts'
-import type { GradeResult } from '../blocks/types.ts'
-import { play, prepareSfx } from '../lib/sfx.ts'
+function testFeedback(run: TestRun, score?: number): AssessedAnswer {
+  const passed = allTestsPassed(run)
+  const summary = passed
+    ? t('This part works. Try a similar task next.')
+    : t('Check the failing test and change one thing. You can use a hint and try again.')
+
+  const data: AssessedAnswer['data'] = { passed, summary }
+  if (score !== undefined) data.score = Math.round(score * 10)
+  return { status: passed ? 'correct' : 'wrong', data }
+}
 
 export function useLessonAssessment({ currentExercise, title, editor, onFeedback, isAssisted = () => false, onSolution = () => {} }: {
   currentExercise: Readonly<Ref<Exercise | undefined>>
@@ -30,6 +45,7 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
   const answers = reactive<Record<string, unknown>>({})
   const results = reactive<Record<string, ExerciseResult>>({})
   const issues = reactive<Record<string, CodeIssue[]>>({})
+  const recordedCodeVerdicts = new Map<string, Verdict>()
   const busy = shallowRef(false)
   const xp = shallowRef(0)
   const result = computed(() => currentExercise.value ? results[currentExercise.value.id] : null)
@@ -38,19 +54,25 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
   function initialize(exercises: Exercise[]) {
     for (const exercise of exercises) {
       if (answers[exercise.id] !== undefined) continue
-      answers[exercise.id] = exercise.type === 'choice' || exercise.type === 'interactive' ? null : exercise.type === 'code' ? exercise.starterCode || '' : ''
-      if (exercise.type === 'code') issues[exercise.id] = []
+      if (exercise.type === 'choice' || exercise.type === 'interactive') {
+        answers[exercise.id] = null
+      } else if (exercise.type === 'code') {
+        answers[exercise.id] = exercise.starterCode || ''
+        issues[exercise.id] = []
+      } else {
+        answers[exercise.id] = ''
+      }
     }
   }
 
   const canCheck = computed(() => {
-    if (!currentExercise.value || busy.value) return false
+    const exercise = currentExercise.value
+    if (!exercise || busy.value) return false
     if (result.value && !result.value.retry) return false
-    const answer = answers[currentExercise.value.id]
-    if (currentExercise.value.type === 'choice') return answer !== null && answer !== undefined
-    if (currentExercise.value.type === 'open') return String(answer || '').trim().length >= 3
-    // The block reports null until its answer is complete.
-    if (currentExercise.value.type === 'interactive') return answer !== null && answer !== undefined
+    if (exercise.type === 'code') return editor.value?.ready === true
+    const answer = answers[exercise.id]
+    if (exercise.type === 'choice' || exercise.type === 'interactive') return answer != null
+    if (exercise.type === 'open') return String(answer || '').trim().length >= 3
     return true
   })
 
@@ -64,6 +86,17 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     if (exercise.type === 'interactive') return checkInteractive(exercise)
   }
 
+  function recordAssessment(exercise: Exercise, assessment: AssessedAnswer, historyScore: number, assisted?: boolean) {
+    results[exercise.id] = assisted === undefined ? assessment : { ...assessment, assisted }
+
+    const previousCodeVerdict = recordedCodeVerdicts.get(exercise.id)
+    const progress = exerciseProgress(exercise, assessment, { historyScore, lessonTitle: title(), previousCodeVerdict })
+    if (progress.answer) app.recordAnswer(progress.answer)
+    xp.value += progress.exerciseXp ?? 0
+    if (progress.flashcard) app.addFlashcards([progress.flashcard], progress.flashcard.source)
+    if (progress.codeVerdict) recordedCodeVerdicts.set(exercise.id, progress.codeVerdict)
+  }
+
   /** The block grades the answer locally and deterministically; no AI call. */
   function checkInteractive(exercise: Exercise) {
     let grade: GradeResult
@@ -73,18 +106,11 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
       results[exercise.id] = { status: 'error', error: err.message }
       return
     }
-    results[exercise.id] = {
+    recordAssessment(exercise, {
       status: grade.verdict,
-      assisted: isAssisted(exercise.id),
       data: { score: Math.round(grade.score * 10), summary: grade.feedback, feedback: grade.feedback },
-    }
+    }, grade.score, isAssisted(exercise.id))
     onFeedback('.explain')
-    if (exercise.stage === 'practice' || exercise.stage === 'challenge') return
-    app.recordAnswer({ score: grade.score })
-    xp.value += grade.verdict === 'correct' ? 10 : grade.verdict === 'almost' ? 5 : 0
-    if (grade.verdict !== 'correct') {
-      app.addFlashcards([{ front: exercise.prompt, back: exercise.explanation || '' }], t('mistake from lesson: {0}', [title()]))
-    }
   }
 
   /** An interactive exercise whose extension is missing or off: move on without affecting the score. */
@@ -95,22 +121,9 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
   }
 
   function checkChoice(exercise: Exercise) {
-    const ok = answers[exercise.id] === exercise.correctIndex
-    results[exercise.id] = { status: ok ? 'correct' : 'wrong', assisted: isAssisted(exercise.id) }
+    const correct = answers[exercise.id] === exercise.correctIndex
+    recordAssessment(exercise, { status: correct ? 'correct' : 'wrong' }, correct ? 1 : 0, isAssisted(exercise.id))
     onFeedback('.explain')
-    if (exercise.stage === 'practice') return
-    if (exercise.stage === 'challenge') return
-    if (exercise.warmup) {
-      // The warm-up before a concept card does not count toward the score or create a flashcard.
-      xp.value += ok ? 5 : 2
-      return
-    }
-    app.recordAnswer({ score: ok ? 1 : 0 })
-    if (ok) xp.value += 10
-    else {
-      const front = `${exercise.prompt}${exercise.code ? `\n\n\`\`\`${exercise.codeLanguage || ''}\n${exercise.code}\n\`\`\`` : ''}`
-      app.addFlashcards([{ front, back: `**${exercise.options[exercise.correctIndex]}**\n\n${exercise.explanation}` }], t('mistake from lesson: {0}', [title()]))
-    }
   }
 
   function revealSolution() {
@@ -121,17 +134,11 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     onFeedback('.explain')
   }
 
-  async function checkOpen(exercise: Exercise) {
+  async function gradeAsync(exercise: Exercise, grade: (assisted: boolean) => Promise<void>) {
     busy.value = true
     const assisted = isAssisted(exercise.id)
     try {
-      const data = await ai<Grade>('gradeOpen', { exercise, answer: answers[exercise.id], level: app.plan?.level })
-      const status = data.verdict || (data.score >= 8 ? 'correct' : data.score >= 5 ? 'almost' : 'wrong')
-      results[exercise.id] = { status, data, assisted }
-      if (exercise.stage === 'practice') return
-      app.recordAnswer({ score: (data.score || 0) / 10, weakSpot: data.weakSpot })
-      xp.value += Math.max(1, data.score || 0)
-      if (data.flashcard?.front) app.addFlashcards([data.flashcard], t('from a mistake in lesson: {0}', [title()]))
+      await grade(assisted)
     } catch (err) {
       results[exercise.id] = { status: 'error', error: err.message }
     } finally {
@@ -139,20 +146,30 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     }
   }
 
-  async function checkCode(exercise: Exercise) {
-    busy.value = true
-    const assisted = isAssisted(exercise.id)
-    try {
-      let run: TestRun | null = null
-      if (editor.value?.runnable) run = await editor.value.runAll()
-      if (exercise.stage === 'practice' && run && exercise.testsStatus === 'verified') {
-        const passed = allTestsPassed(run)
-        results[exercise.id] = {
-          status: passed ? 'correct' : 'wrong', assisted,
-          data: { passed, summary: passed ? t('This part works. Try a similar task next.') : t('Check the failing test and change one thing. You can use a hint and try again.') },
-        }
+  function checkOpen(exercise: Exercise) {
+    return gradeAsync(exercise, async (assisted) => {
+      const data = await ai<Grade>('gradeOpen', { exercise, answer: answers[exercise.id], level: app.plan?.level })
+      const status = data.verdict || (data.score >= 8 ? 'correct' : data.score >= 5 ? 'almost' : 'wrong')
+      recordAssessment(exercise, { status, data }, (data.score || 0) / 10, assisted)
+    })
+  }
+
+  function checkCode(exercise: Exercise) {
+    return gradeAsync(exercise, async (assisted) => {
+      const run = editor.value?.runnable ? await editor.value.runAll() : null
+      if (usesProjectChecks(exercise)) {
+        if (!run || run.exitCode === -1) throw new Error(run?.compileError || projectT('Project checks are unavailable.'))
+        const total = Math.max(exercise.browserChecks?.length || 0, exercise.testsTotal || 0, run.results.length, 1)
+        const score = run.results.filter(({ ok }) => ok).length / total
+        recordAssessment(exercise, testFeedback(run, score), score, assisted)
         return
       }
+
+      if (exercise.stage === 'practice' && run && exercise.testsStatus === 'verified') {
+        recordAssessment(exercise, testFeedback(run), 0, assisted)
+        return
+      }
+
       editor.value?.showReview()
       const payload: { exercise: Exercise; testResults: TestRun | null; level?: string; files?: WorkspaceFile[]; code?: string | number | null } = { exercise, testResults: run, level: app.plan?.level }
       if (exercise.runtime === 'docker') payload.files = await editor.value.getFiles()
@@ -161,22 +178,9 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
       // Use the model’s review when tests have not been verified.
       const testsOk = !run || allTestsPassed(run) || exercise.testsStatus === 'unverified'
       const status = data.passed && testsOk ? 'correct' : data.score >= 5 ? 'almost' : 'wrong'
-      const prev = results[exercise.id]?.status
-      results[exercise.id] = { status, data, assisted }
+      recordAssessment(exercise, { status, data }, (data.score || 0) / 10, assisted)
       issues[exercise.id] = data.issues || []
-      if (exercise.stage === 'practice') return
-      if (!prev || prev === 'error') {
-        app.recordAnswer({ score: (data.score || 0) / 10, weakSpot: data.weakSpot })
-        xp.value += status === 'correct' ? 20 : status === 'almost' ? 10 : 3
-        if (data.flashcard?.front) app.addFlashcards([data.flashcard], t('from exercise: {0}', [exercise.title]))
-      } else if (status === 'correct' && prev !== 'correct') {
-        xp.value += 5 // poprawka po review
-      }
-    } catch (err) {
-      results[exercise.id] = { status: 'error', error: err.message }
-    } finally {
-      busy.value = false
-    }
+    })
   }
 
   function retryExercise() {
@@ -208,8 +212,7 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     const exercise = currentExercise.value
     if (!exercise || busy.value || result.value) return
     if (exercise.stage === 'practice') return revealSolution()
-    results[exercise.id] = { status: 'skipped' }
-    if (!exercise.warmup) app.recordAnswer({ score: 0 })
+    recordAssessment(exercise, { status: 'skipped' }, 0)
   }
 
   /** Show the reference answer and add a flashcard when the learner skips an open question. */
@@ -218,40 +221,25 @@ export function useLessonAssessment({ currentExercise, title, editor, onFeedback
     if (!exercise || busy.value || result.value) return
     if (exercise.stage === 'practice') return revealSolution()
     onSolution(exercise.id)
-    results[exercise.id] = { status: 'unknown' }
-    app.recordAnswer({ score: 0 })
-    app.addFlashcards([{ front: exercise.prompt, back: exercise.referenceAnswer }], t('“I don\'t know” in lesson: {0}', [title()]))
+    recordAssessment(exercise, { status: 'unknown' }, 0)
     onFeedback('.feedback')
   }
 
   function reset(exercises: Exercise[]) {
     xp.value = 0
+    recordedCodeVerdicts.clear()
     for (const state of [answers, results, issues]) {
       for (const key of Object.keys(state)) delete state[key]
     }
     initialize(exercises)
   }
 
-  function accuracyFor(exercises: Exercise[]) {
-    const graded = exercises.filter((exercise) => !results[exercise.id]?.unavailable && (exercise.stage
-      ? exercise.stage === 'check'
-      : exercise.type !== 'learn' && !exercise.warmup))
-    const correct = graded.filter((exercise) => results[exercise.id]?.status === 'correct').length
-    return graded.length ? Math.round((correct / graded.length) * 100) : 100
-  }
-
-  function masteryFor(exercises: Exercise[]): LessonMastery {
-    const checks = exercises.filter(({ id, stage }) => stage === 'check' && !results[id]?.unavailable)
-    const correct = checks.filter(({ id }) => results[id]?.status === 'correct')
-    return {
-      independent: correct.filter(({ id }) => !results[id].assisted).length,
-      assisted: correct.filter(({ id }) => results[id].assisted).length,
-      total: checks.length,
-    }
+  function summaryFor(exercises: Exercise[]) {
+    return summarizeExerciseAssessment(exercises, results)
   }
 
   return {
     answers, issues, result, answeredCount, busy, xp, canCheck, codeRetrying,
-    initialize, reset, accuracyFor, masteryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
+    initialize, reset, summaryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
   }
 }

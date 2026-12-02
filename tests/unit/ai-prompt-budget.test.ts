@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lessonTask, SYSTEM_JSON, traceTask, withResponseLanguage } from '../../server/prompts.ts'
+import { lessonTask, planTask, refinePlanTask, SYSTEM_JSON, traceTask, withResponseLanguage } from '../../server/prompts.ts'
 import type { Exercise, Lesson, LessonKind, Plan, Profile, Runtime } from '../../src/domain.ts'
 
 const profile: Profile = {
@@ -52,6 +52,40 @@ describe('model request budgets', () => {
     expect(task(history).prompt).not.toContain('Unrelated future topic')
   })
 
+  it('teaches a framework mechanism from the start in both a new plan and a revision', () => {
+    const planning = planTask(profile)
+    const revision = refinePlanTask({ ...profile, plan: basePlan, feedback: 'Improve the first lesson' })
+    for (const task of [planning, revision]) {
+      expect(task.prompt).toContain('Order prerequisites before the first task or assessment that needs them')
+      expect(task.prompt).toContain('For a language curriculum, start with the first useful program or expression')
+      expect(task.prompt).toContain('template, script setup and scoped styles')
+      expect(task.prompt).toContain('a route and changing its response')
+      expect(task.prompt).toContain('describe reloads or other unsupported interactions as manual demonstrations')
+    }
+  })
+
+  it('keeps project practice short and assesses the learning goal instead of browser test selectors', () => {
+    const plan: Plan = { ...basePlan, framework: 'Vue', modules: [{ ...basePlan.modules[0], lessons: [
+      { ...current, title: 'Read a component', focus: 'Render a script value in a Vue template.', blocks: [] },
+      { ...current, focus: 'Bind an attribute with v-bind' },
+      { ...current, focus: 'Handle a click using @click' },
+      { ...current, focus: 'Later unrelated project topic' },
+    ] }] }
+    const task = lessonTask({
+      profile, plan, moduleIndex: 0, lessonIndex: 0, runtime: 'project',
+      project: { environment: 'project-example', files: [{ path: 'src/App.vue', content: '<template><h1>Books</h1></template>' }] },
+    })
+    expect(task.prompt).toContain('Use 4–7 cards')
+    expect(task.prompt).toContain('At least 2 guided coding tasks')
+    expect(task.prompt).toContain('Keep test IDs, selectors, fixture names and test harness details out of learner-facing prompts')
+    expect(task.prompt).toContain('A "learn" card is a read-only worked example')
+    expect(task.prompt).toContain('Put instructions for editing and running the project on these cards only')
+    expect(task.prompt).toContain('On code cards, use the Build preview action')
+    expect(task.prompt).toContain('Upcoming topics to leave for later lessons: Bind an attribute with v-bind; Handle a click using @click')
+    expect(task.prompt).not.toContain('Later unrelated project topic')
+    expect(bytes(task)).toBeLessThan(12_000)
+  })
+
   it('uses strict per-card fields and includes only the active runtime scaffold', () => {
     const browser = lesson('code', [], 'browser')
     const docker = lesson('code', [], 'docker')
@@ -60,6 +94,8 @@ describe('model request budgets', () => {
     const choice = getCard(browser, 'choice')
     const browserCode = getCard(browser, 'code')
     const dockerCode = getCard(docker, 'code')
+    expect(browser.prompt).toContain('Use 7–9 cards')
+    expect(browser.prompt).toContain('At least 3 practice cards')
     expect(choice.additionalProperties).toBe(false)
     expect(choice.required).toContain('correctIndex')
     expect(choice.required).not.toContain('starterCode')

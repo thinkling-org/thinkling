@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { t } from '../../lib/i18n.ts'
-import { computed } from 'vue'
+import { projectT } from '../../lib/project-i18n.ts'
+import { usesProjectChecks, usesProjectPreview } from '../../lib/project-exercise.ts'
+import { computed, type PropType } from 'vue'
+import type { Exercise } from '../../domain.ts'
 import { firstSentence } from '../../lib/markdown.ts'
 import Icon from '../Icon.vue'
 import LessonFooter from '../LessonFooter.vue'
@@ -9,13 +12,14 @@ import ExerciseMoreActions from './ExerciseMoreActions.vue'
 import { UiButton, type ButtonVariant } from '../ui/index.ts'
 
 const props = defineProps({
-  exercise: { type: Object, required: true },
+  exercise: { type: Object as PropType<Exercise>, required: true },
   result: { type: Object, default: null },
   providerName: { type: String, required: true },
   busy: Boolean,
   canCheck: Boolean,
   tracing: Boolean,
   nextStep: Boolean,
+  opensProjectEditor: Boolean,
   canSkipLearn: { type: Boolean, default: true },
 })
 const emit = defineEmits(['back', 'ask', 'check', 'dont-know', 'know-it', 'next', 'retry', 'skip', 'trace', 'solution'])
@@ -27,6 +31,17 @@ const isCode = computed(() => props.exercise.type === 'code')
 const isError = computed(() => props.result?.status === 'error')
 const isPractice = computed(() => props.exercise.stage === 'practice')
 const isChallenge = computed(() => props.exercise.stage === 'challenge')
+const learnAction = computed(() => {
+  if (props.nextStep) return t('Next step')
+  return props.opensProjectEditor ? t('Open editor') : t('Got it')
+})
+const checkLabel = computed(() => {
+  const { exercise, providerName } = props
+  if (usesProjectPreview(exercise.runtime)) return projectT('Check in Chromium')
+  if (usesProjectChecks(exercise)) return t('Run tests')
+  if (isPractice.value) return t('Check practice answer')
+  return isCode.value ? t('Check with {0}', [providerName]) : t('Check')
+})
 
 const feedback = computed(() => {
   const { exercise, result } = props
@@ -128,7 +143,7 @@ function runSecondaryAction(id: string) {
       </template>
     </template>
 
-    <UiButton v-if="exercise.type === 'learn'" variant="green" size="lg" @click="emit('next')">{{ nextStep ? t('Next step') : t('Got it') }}</UiButton>
+    <UiButton v-if="exercise.type === 'learn'" variant="green" size="lg" @click="emit('next')">{{ learnAction }}</UiButton>
     <UiButton v-else-if="isError" variant="primary" @click="emit('retry')">{{ t('Try again') }}</UiButton>
     <template v-else-if="isPractice && result && !isError">
       <UiButton variant="green" size="lg" @click="emit('next')">{{ t('Continue') }}<Icon name="arrow-right" :size="18" /></UiButton>
@@ -136,7 +151,7 @@ function runSecondaryAction(id: string) {
     <template v-else-if="feedback.tone === 'idle'">
       <UiButton v-if="busy" variant="primary" size="lg" loading>{{ t('Checking…') }}</UiButton>
       <UiButton v-else :variant="!canCheck ? 'default' : isCode ? 'primary' : 'green'" size="lg" :disabled="!canCheck" @click="emit('check')">
-        {{ isPractice ? t('Check practice answer') : isCode ? t('Check with {0}', [providerName]) : t('Check') }}
+        {{ checkLabel }}
       </UiButton>
     </template>
     <template v-else-if="color">

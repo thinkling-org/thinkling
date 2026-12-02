@@ -1,7 +1,8 @@
-// Prosty magazyn stanu w pliku JSON (data/db.json).
 import fs from 'node:fs'
 import path from 'node:path'
+import { replaceFileAtomically } from './atomic-file.ts'
 import { dataDirectory } from './data-directory.ts'
+import { migrateProjectState } from './project-compat.ts'
 import type { PersistedState, ProviderId, Settings } from '../src/domain.ts'
 
 const DATA_DIR = dataDirectory()
@@ -18,25 +19,57 @@ type StateInput = Partial<Omit<StoredState, 'settings'>> & { settings?: Partial<
 
 let cache: StoredState | null = null
 
-export function readState(): StoredState {
-  if (cache) return cache
-  let data: StateInput
-  try {
-    data = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
-  } catch {
-    data = {}
+export class StoredStateError extends Error {
+  readonly operation: 'read' | 'write'
+
+  constructor(operation: 'read' | 'write', cause: unknown) {
+    super(`Could not ${operation} saved state`, { cause })
+    this.operation = operation
   }
-  cache = { ...data, settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } }
-  return cache
+}
+
+function normalizedState(data: StateInput): StoredState {
+  return migrateProjectState({ ...data, settings: { ...DEFAULT_SETTINGS, ...data.settings } })
+}
+
+function readStateFile(): StateInput {
+  try {
+    const data: unknown = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Saved state must be a JSON object')
+    }
+    return data as StateInput
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw new StoredStateError('read', error)
+  }
+}
+
+export function readState(): StoredState {
+  return cache ??= normalizedState(readStateFile())
+}
+
+/** Status and localization can still use defaults if learner data cannot be loaded. */
+export function readSettings(): StoredState['settings'] {
+  try {
+    return readState().settings
+  } catch (error) {
+    if (error instanceof StoredStateError) return DEFAULT_SETTINGS
+    throw error
+  }
 }
 
 export function writeState(next: StateInput): StoredState {
-  const state = { ...next, settings: { ...DEFAULT_SETTINGS, ...(next.settings || {}) } }
-  const tmp = `${DB_FILE}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 1))
-  fs.renameSync(tmp, DB_FILE)
+  // A save must never initialize over an unreadable existing file.
+  readState()
+  const state = normalizedState(next)
+  try {
+    replaceFileAtomically(DB_FILE, JSON.stringify(state, null, 1))
+  } catch (error) {
+    throw new StoredStateError('write', error)
+  }
   cache = state
-  return cache
+  return state
 }
 
 export const DB_PATH = DB_FILE

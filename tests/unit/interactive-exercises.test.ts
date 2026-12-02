@@ -113,8 +113,10 @@ describe('grading interactive exercises in a lesson', () => {
     assessment.skipUnavailable()
     expect(assessment.result.value).toEqual({ status: 'skipped', unavailable: true })
     expect(app.stats.history).toHaveLength(0)
-    expect(assessment.accuracyFor([exercise])).toBe(100)
-    expect(assessment.masteryFor([exercise]).total).toBe(0)
+    expect(assessment.summaryFor([exercise])).toEqual({
+      accuracy: 100,
+      mastery: { independent: 0, assisted: 0, total: 0 },
+    })
   })
 })
 

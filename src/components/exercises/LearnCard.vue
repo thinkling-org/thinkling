@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import Markdown from '../Markdown.vue'
 import CodeBlock from '../CodeBlock.vue'
 import Icon from '../Icon.vue'
+import { snippetLanguage } from '../../lib/markdown.ts'
 import BlockHost from '../../blocks/BlockHost.vue'
 import { blockDefinition, readLessonVisualization } from '../../blocks/registry.ts'
 import { pluginState } from '../../blocks/installed.ts'
@@ -31,7 +32,7 @@ const blockProps = computed<BlockProps>(() => ({
 function onBlockEvent(name: string, payload: unknown) {
   if (isComparison.value && name === 'update:modelValue') activeVariant.value = payload as number
 }
-const language = computed(() => props.exercise.codeLanguage || 'javascript')
+const language = computed(() => snippetLanguage(props.exercise.fileName, props.exercise.codeLanguage || 'javascript'))
 // Use the lesson’s worked example in place of a separate code listing.
 const ownsCode = computed(() => !!block.value?.ownsCode?.(visualization.value))
 // A card made with an extension that is now missing or turned off explains why instead of showing nothing.
@@ -58,7 +59,7 @@ function saveConcept(concept) {
       <UiButton variant="ghost" size="sm" @click="$emit('trace')" @keydown.enter.stop>
         <Icon name="play" :size="16" />{{ t('Trace the example') }}
       </UiButton>
-      <CodeBlock :code="exercise.code" :language="exercise.codeLanguage || 'javascript'" :file-name="t('example')" />
+      <CodeBlock :code="exercise.code" :language="language" :file-name="exercise.fileName || t('example')" />
     </div>
     <component
       v-if="exercise.prerequisites?.length || exercise.explanation || exercise.keyPoints?.length"

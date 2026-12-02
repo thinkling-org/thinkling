@@ -541,12 +541,15 @@ h3 {
 .hljs-keyword,
 .hljs-built_in.hljs-keyword,
 .hljs-literal,
+.hljs-template-tag,
 .hljs-operator {
   color: #c4a7ff;
 }
 .hljs-title,
 .hljs-title.function_,
-.hljs-built_in {
+.hljs-built_in,
+.hljs-name,
+.hljs-selector-tag {
   color: #82aaff;
 }
 .hljs-string,
@@ -567,7 +570,9 @@ h3 {
   color: #ffcb6b;
 }
 .hljs-attr,
+.hljs-attribute,
 .hljs-property,
+.hljs-template-variable,
 .hljs-variable.language_ {
   color: #f07178;
 }

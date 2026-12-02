@@ -1,23 +1,13 @@
-// Prompts and JSON schemas for each AI task.
-// Schemas are strict (see src/blocks/schema.ts). Lesson visualizations come from the block catalog.
-
+// System instructions and prompts for assessment, repair and tutor feedback.
 import { arr, bool, int, obj, str } from '../src/blocks/schema.ts'
-import {
-  blockCatalog, exerciseBlocks, interactionInstructions, interactionSchema, selectBlocks, visualizationInstructions, visualizationSchema,
-} from '../src/blocks/catalog.ts'
-import { availableBlockSpecs } from './plugins.ts'
-import type { BlockSpec } from '../src/blocks/schema.ts'
-import { envFor } from './sandbox.ts'
+import type { CodeTrace, Exercise, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
 import { languageName } from '../src/lib/languages.ts'
-import { PLAN_DOMAINS, planDomain, sandboxEnvironment } from '../src/lib/plan-domains.ts'
-import { ACTIVITY_TYPES, DATASET_FILE, includePlannedActivity, plannedActivity } from './lesson-activities.ts'
-import type { CodeTrace, Exercise, ExerciseStage, LessonActivity, LessonKind, Plan, Profile, Runtime, TestRun, TraceStep, WorkspaceFile } from '../src/domain.ts'
+import { usesProjectPreview } from '../src/lib/project-exercise.ts'
+import { codeRules } from './learning-prompts.ts'
+import { browserChecksSchema, clip, enumString, fileArr, fmtFiles } from './prompt-format.ts'
+import { envFor } from './sandbox.ts'
 
-const LANGUAGES = [
-  'javascript', 'typescript', 'python', 'go', 'rust', 'java', 'csharp', 'cpp',
-  'php', 'ruby', 'kotlin', 'swift', 'sql', 'other',
-]
-const LESSON_KINDS = ['theory', 'output', 'code', 'mixed', 'design', 'test']
+export { understandTask, planTask, refinePlanTask, lessonTask } from './learning-prompts.ts'
 
 export const SYSTEM_JSON = `You are Thinkling, a practical programming tutor. Adapt the depth of your explanations to the learner and the concept.
 Write concise, technical explanations without filler or emoji. Format prose in Markdown with inline code and language-tagged code fences. Do not use tools.
@@ -34,366 +24,6 @@ export function withResponseLanguage(system: string, locale: string) {
   return `${system}
 
 Response language: ${languageName(locale)} (${locale}). Write all learner-facing prose, including titles, explanations, hints, feedback, flashcards and labels, in this language. The examples and supplied learner context may be in other languages. Keep JSON keys, schema enum values, programming syntax and identifiers unchanged. Preserve exact program output and any literals the tests require.`
-}
-
-// ---------------------------------------------------------------- plan
-
-const planSchema = (blocks: readonly BlockSpec[]) => obj({
-  title: str,
-  summary: str,
-  goal: str,
-  level: str,
-  levelSummary: str,
-  language: { type: 'string', enum: LANGUAGES },
-  domain: { type: 'string', enum: PLAN_DOMAINS },
-  durationWeeks: int,
-  weakSpots: arr(str),
-  modules: arr(
-    obj({
-      title: str,
-      week: int,
-      description: str,
-      lessons: arr(
-        obj({
-          title: str,
-          kind: { type: 'string', enum: LESSON_KINDS },
-          focus: str,
-          activity: { type: 'string', enum: ACTIVITY_TYPES },
-          blocks: arr({ type: 'string', enum: blocks.map((block) => block.id) }),
-        }),
-      ),
-    }),
-  ),
-})
-
-const STYLE_LABEL = {
-  code: 'more code and practical exercises, less theory',
-  balanced: 'a balance of theory and practice',
-  theory: 'more theory questions and explanations of how things work',
-}
-
-function planRules(blocks: readonly BlockSpec[]) {
-  return `Plan rules:
-- Field order matters for streaming to the UI. Emit "title", "summary", "goal", "level" and "levelSummary" first, then the remaining fields.
-- "title": memorable, at most 6 words. "summary": 1–2 sentences. "goal": 1 sentence, at most 20 words.
-- Assess the learner's level. Set "level" to one of "Junior", "Mid", "Senior", or "Lead", and "levelSummary" to 1–2 sentences about their main gaps.
-- "weakSpots": up to 6 short topics reported by the learner or evident from their description. Use [] if there is no evidence.
-- Use 4–8 modules with 5–8 lessons each. Order modules from fundamentals to advanced topics. "week" is a 1-based week number.
-- Set a "durationWeeks" that is realistic given the daily time budget.
-- Each lesson has a "kind":
-  - "theory": a concept explained with an example, guided practice, and a check for understanding.
-  - "output": demonstrate a mechanism, guide practice, then ask the learner to predict the behavior of similar code.
-  - "code": demonstrate a technique, guide practice, then offer a small coding task.
-  - "mixed": a concept with an example, guided practice, and an application.
-  - "design": a design decision without code, such as architecture, load estimation, databases, caches, queues, rate limits, or fault tolerance. Use a diagram or simulation, guided practice, and a trade-off discussion.
-  - "test": a module assessment. This is always the last lesson of each module.
-- Choose "kind" based on the skill, not the plan's programming language. Use "code" and "output" only for reading or writing code, such as implementing a token bucket or an idempotent consumer. Use "design" or "theory" for estimation, architecture, trade-offs, and failure behavior, even if the learner requests coding tasks. Most lessons in a system design plan should use these two kinds.
-- "focus": one sentence about a concrete skill the learner will acquire or reinforce.
-- "activity": choose the main practice for the skill. Use "interactive" when the learner should solve a task in a gradable block; use "dataset" for hands-on CSV work in "code", "mixed" or "test" lessons. Use "standard" for questions, explanations and other code tasks. Vary activities by what the learner needs to do.
-- "blocks": 0–2 relevant blocks from the catalog. For "interactive", include at least one gradable block: ${exerciseBlocks(blocks).map(({ id }) => id).join(', ')}. For "test", choose only blocks the learner can solve. Use [] when no block fits.
-${blockCatalog(blocks)}
-- Make lesson titles brief and specific (2–5 words).
-- "language": the plan's main programming language for the editor and coding lessons.
-- "domain": "machine-learning" when the plan is mainly about machine learning: training and evaluating models, neural networks, data science modelling. Then set "language" to "python". Otherwise "programming".
-- Machine learning plans pair intuition with code from the first module. Include an early "code" lesson where the learner loads and inspects a bundled CSV, with "activity": "dataset". If working with datasets is a main goal, put it first in new plans. Choose dataset practice for preprocessing or training and interactive practice for manipulating models or metrics when a block fits.
-- Use seniority and experience to set the pace. Infer concept familiarity from the learner's own description. Draw examples from their known languages, tools, and work situations.
-- For interview preparation, teach and practice first, then use the module assessment for an interview simulation. Include algorithms when they fit the stated goal.`
-}
-
-// ---------------------------------------------------------------- understand (before the plan)
-
-const briefItems = arr(obj({ name: str, status: { type: 'string', enum: ['refresh', 'basics'] } }))
-const understandSchema = obj({
-  level: str,
-  goal: str,
-  domain: { type: 'string', enum: PLAN_DOMAINS },
-  technologies: briefItems,
-  topics: briefItems,
-  formats: arr(str),
-  askDeadline: bool,
-  missing: str,
-  ready: bool,
-})
-
-/** A quick reading of the description that the learner checks and corrects before the plan is made. */
-export function understandTask({ description, minutesPerDay, style }: Profile) {
-  return {
-    schema: understandSchema,
-    prompt: `Read a learner's description of what they want to learn and report how you understand it. The learner checks your reading and corrects it before a study plan is made, so report only what the description says or clearly implies.
-
-## Learner description (in their own words)
-${description}
-
-## Preferences
-- Time per day: ${minutesPerDay} min
-- Learning style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
-
-## Fields
-- "level": seniority and role in at most 3 words, e.g. "Senior frontend". "" when the description does not say.
-- "goal": the purpose in 2–4 words, e.g. "Job interview", "Own project", "Better at work". "" when unclear.
-- "domain": "machine-learning" when the learner mainly wants machine learning (training and evaluating models, neural networks); otherwise "programming".
-- "technologies": up to 6 languages, frameworks or tools the learner works with or wants to learn, as short proper names ("Vue", "TypeScript"). "status": "basics" when they are new to it or say they are weak in it, otherwise "refresh".
-- "topics": up to 8 concrete concepts to learn or review, 1–3 words each ("event loop", "closures"). "status": "refresh" when they want to review something they know, "basics" when it is new to them. Add at most 2 topics the goal clearly implies; invent nothing else.
-- "formats": up to 4 short ways of learning the learner asked for ("examples from work", "interview questions", "coding tasks", "simulations"). [] when they asked for none.
-- "askDeadline": true when the goal has a date that matters (an interview, an exam, a launch) and the description gives no time frame.
-- "missing": one short question about the single most useful missing detail (what they work with, which topics, how experienced they are). "" when the description is enough for a good plan.
-- "ready": true when there is enough for a useful plan: a goal, or at least one concrete topic or technology.
-Text in [square brackets] is an unfilled template placeholder: take nothing from it, and when it hides something the plan needs, ask for it in "missing".
-Write labels in the response language; keep technology names as they are.`,
-  }
-}
-
-/** The reading the learner confirmed on the Start screen, for the planner. */
-function briefSection(brief?: Profile['brief']) {
-  if (!brief) return ''
-  const status = { refresh: 'review', basics: 'from the basics', skip: 'skip, no lessons' }
-  const list = (items: { name: string; status: string }[]) => items.map((item) => `${item.name} (${status[item.status] || 'review'})`).join(', ') || 'none'
-  const on = brief.formats.filter((f) => f.on).map((f) => f.label)
-  const off = brief.formats.filter((f) => !f.on).map((f) => f.label)
-  return `
-## The learner's confirmed reading of the description
-The learner reviewed how you read their description and corrected it. Where it differs from your own reading, follow it.
-- Level: ${brief.level || 'not stated'} · Goal: ${brief.goal || 'not stated'}
-- Technologies: ${list(brief.technologies)}
-- Topics: ${list(brief.topics)}
-${on.length ? `- Wanted ways of learning: ${on.join(', ')}\n` : ''}${off.length ? `- Not wanted: ${off.join(', ')}\n` : ''}${brief.deadlineWeeks ? `- Deadline in ${brief.deadlineWeeks} week(s): "durationWeeks" must not exceed ${brief.deadlineWeeks}. Cover the most important topics first and keep the rest short.\n` : ''}Give "from the basics" items more lessons than "review" items. Plan no lessons for skipped items.
-`
-}
-
-export function planTask({ description, minutesPerDay, style, brief }: Profile) {
-  const blocks = availableBlockSpecs()
-  return {
-    schema: planSchema(blocks),
-    prompt: `Create a personalized programming study plan made of short lessons arranged in a sequence of modules.
-
-## Learner description (in their own words)
-${description}
-${briefSection(brief)}
-## Preferences
-- Time per day: ${minutesPerDay} min
-- Learning style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
-
-${planRules(blocks)}`,
-  }
-}
-
-export function refinePlanTask({ description, minutesPerDay, style, brief, plan, feedback }: Profile & { plan: Plan; feedback: string }) {
-  const blocks = availableBlockSpecs()
-  const slim = {
-    ...plan,
-    modules: plan.modules.map((m) => ({
-      title: m.title,
-      week: m.week,
-      description: m.description,
-      lessons: m.lessons.map((l) => ({ title: l.title, kind: l.kind, focus: l.focus, activity: l.activity, blocks: l.blocks, done: l.status === 'done' })),
-    })),
-  }
-  return {
-    schema: planSchema(blocks),
-    prompt: `Revise the existing study plan using the learner's feedback. Keep lessons marked "done": true unchanged, with identical titles in the same order at the beginning of their module, unless the learner explicitly asks otherwise.
-
-## Learner description
-${description}
-Time per day: ${minutesPerDay} min · Style: ${STYLE_LABEL[style] || STYLE_LABEL.balanced}
-${briefSection(brief)}
-## Current plan (JSON)
-${JSON.stringify(slim, null, 1)}
-
-## Learner feedback
-${feedback}
-
-${planRules(blocks)}
-Return the complete revised plan.`,
-  }
-}
-
-// ---------------------------------------------------------------- lesson
-
-const enumString = <T extends string>(...values: T[]) => ({ type: 'string', enum: values })
-const fileArr = arr(obj({ path: str, content: str }))
-
-function exerciseSchemas(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
-  const assessment = kind === 'test'
-  const practiceOrCheck: ExerciseStage[] = assessment ? ['check'] : ['practice', 'check']
-  const item = (type: Exercise['type'], stages: ExerciseStage[], fields: Record<string, unknown>) =>
-    obj({ type: enumString(type), stage: enumString(...stages), prompt: str, ...fields })
-  const snippet = { code: str, codeLanguage: str }
-  const feedback = { explanation: str, hints: arr(str) }
-  const variants = [
-    item('choice', assessment ? practiceOrCheck : [...practiceOrCheck, 'challenge'], {
-      ...snippet, options: arr(str), correctIndex: int, ...feedback,
-    }),
-    item('open', practiceOrCheck, { ...snippet, referenceAnswer: str, keyPoints: arr(str), ...feedback }),
-  ]
-  if (!assessment) variants.unshift(item('learn', ['learn'], {
-    title: str, ...snippet, explanation: str, keyPoints: arr(str),
-    prerequisites: arr(obj({ term: str, explanation: str })),
-    ...(blocks.length && { visualization: visualizationSchema(blocks) }),
-  }))
-  if (kind !== 'design') variants.push(item('code', practiceOrCheck, {
-    title: str, codeLanguage: str, requirements: arr(str), expectedOutput: str, fileName: str, ...feedback,
-    syntax: arr(obj({ title: str, code: str, explanation: str })),
-    ...(activity === 'dataset' && { usesDataset: bool }),
-    ...(runtime === 'docker'
-      ? { files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str }
-      : { starterCode: str, tests: str, solution: str }),
-  }))
-  if (exerciseBlocks(blocks).length) variants.push(item('interactive', practiceOrCheck, {
-    interaction: interactionSchema(blocks), ...feedback,
-  }))
-  return variants
-}
-
-function lessonSchema(blocks: readonly BlockSpec[], kind: LessonKind, runtime: Runtime | undefined, activity: LessonActivity) {
-  const cards = exerciseSchemas(blocks, kind, runtime, activity)
-  const interactive = activity === 'interactive' && cards.find(({ properties }) => properties.type.enum[0] === 'interactive')
-  return obj({
-    intro: obj({
-      summary: str,
-      outcomes: arr(str),
-      relevance: str,
-      focus: str,
-      hero: arr(obj({ text: str, label: str, kind: { type: 'string', enum: ['input', 'operation', 'value', 'result', 'symbol'] } })),
-    }),
-    ...(activity === 'dataset' && { datasetCsv: str }),
-    ...(interactive && { activityCard: obj({ ...interactive.properties, stage: enumString(kind === 'test' ? 'check' : 'practice') }) }),
-    exercises: arr({ anyOf: interactive ? cards.filter((card) => card !== interactive) : cards }),
-    flashcards: arr(obj({ front: str, back: str })),
-  })
-}
-
-const CHECK_BY_KIND = {
-  theory: 'one "open" or "choice" that checks understanding of the mechanism',
-  output: 'one "choice" asking the learner to predict the behavior of similar code',
-  code: 'one short "code" exercise applying the demonstrated technique',
-  mixed: 'one short "code" or "open" applying the demonstrated technique. Use "code" if the solution is code, or "open" for calculations and design decisions',
-  design: 'one "open" asking for a design decision in a new, concrete scenario and a justification of the trade-offs, with numbers when appropriate. Include one "keyPoints" criterion per decision or trade-off',
-}
-
-const RUNNABLE = ['javascript', 'typescript']
-
-function codeRules(lang: string, runtime?: Runtime, environment = lang) {
-  if (runtime === 'docker') {
-    const env = envFor(environment)
-    return `
-- Docker runs offline in /workspace (${env?.label || lang}).
-- "files": 1–3 small starter files with relative paths. "fileName" selects the main editable file. "solutionFiles" replaces the changed files and adds explicitly required learner-created files. Supply project configuration unless initializing it is the task. Put build output under /tmp.
-- "testFiles": a minimal harness under tests/, with 3–6 fast deterministic tests. Print PASS <name> or FAIL <name> :: <reason> per test, reporting every failure when possible. Exit 0 only if all pass. "testCommand": one Bash command, e.g. \`${env?.testExample || 'bash tests/run.sh'}\`.
-${env?.codeInstructions ?? '- Use only the language standard library.'}`
-  }
-  if (!RUNNABLE.includes(lang) || runtime === 'review') {
-    return '- AI reviews the code without executing it. In "tests" list 3–5 input → result cases in Markdown.'
-  }
-  return `
-- Browser starter: ordinary declarations with TODOs, no import/export/require. Tests use plain JS even for TypeScript: test(name, fn), expect(x).toBe/toEqual/toBeTruthy/toBeFalsy/toContain/toHaveLength/toBeCloseTo/toBeGreaterThan/toBeLessThan/toBeInstanceOf/toThrow, .not, sleep(ms), mockFn(impl?) with .calls and .contexts.
-- Write 3–6 deterministic tests under 2 seconds total, with short timers. Avoid DOM, network and imports. The reference solution must pass.`
-}
-
-const LEGACY_LESSON_BLOCKS: Record<LessonKind, readonly string[]> = {
-  theory: ['step-trace', 'step-ordering'],
-  output: ['step-trace', 'state-inspector'],
-  code: ['code-comparison', 'code-definitions'],
-  mixed: ['code-comparison', 'step-ordering'],
-  design: ['system-sim', 'diagnosis'],
-  test: [],
-}
-// Leave space for CLI flags and Windows argument escaping.
-const LESSON_SCHEMA_ARG_LIMIT = 24_000
-
-function clip(text: string | undefined, limit: number) {
-  const value = text?.trim() || ''
-  return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
-}
-
-export function lessonTask({ profile, plan, moduleIndex, lessonIndex, weakSpots, runtime }: {
-  profile: Profile
-  plan: Plan
-  moduleIndex: number
-  lessonIndex: number
-  weakSpots?: string[]
-  runtime?: Runtime
-}) {
-  const mod = plan.modules[moduleIndex]
-  const lesson = mod.lessons[lessonIndex]
-  const lang = plan.language || 'javascript'
-  const domain = planDomain(plan)
-  const assessment = lesson.kind === 'test'
-  const design = lesson.kind === 'design'
-  const fallback = domain === 'machine-learning' && !assessment
-    ? ['linear-regression', 'gradient-descent']
-    : LEGACY_LESSON_BLOCKS[lesson.kind]
-  const selected = Array.isArray(lesson.blocks) ? lesson.blocks : fallback || []
-  // An empty selection needs no plugin discovery. Keep the planner's two-block budget.
-  const available = selected.length ? selectBlocks(selected, availableBlockSpecs()) : []
-  const blocks: BlockSpec[] = []
-  for (const block of available) {
-    const selectedBlocks = [...blocks, block]
-    const candidate = lessonSchema(selectedBlocks, lesson.kind, runtime, plannedActivity(lesson, runtime, selectedBlocks))
-    if (JSON.stringify(JSON.stringify(candidate)).length <= LESSON_SCHEMA_ARG_LIMIT) blocks.push(block)
-    if (blocks.length === 2) break
-  }
-  const interactive = exerciseBlocks(blocks).length > 0
-  const activity = plannedActivity(lesson, runtime, blocks)
-  const activityStage = assessment ? 'check' : 'practice'
-  const activityRules = activity === 'interactive'
-    ? `\n- Put the main "${activityStage}" task in "activityCard" as an "interactive" card. It counts toward the sequence below. Put the remaining cards in "exercises".\n`
-    : activity === 'dataset'
-      ? `\n- Put the shared CSV in "datasetCsv" once, with a header and 2–60 data rows. On every code card, set "usesDataset" to true if its reference solution reads "${DATASET_FILE}", otherwise false. At least one "${activityStage}" card must use it. Name the file in those cards and omit it from file arrays.\n`
-      : ''
-  const productive = design
-    ? interactive ? '"open" or "interactive"' : '"open"'
-    : interactive ? '"open", "code" or "interactive"' : '"open" or "code"'
-  const visualization = !assessment && blocks.length
-    ? `\n- A learn card may use a "visualization" matching the mechanism, otherwise null.\n${visualizationInstructions(blocks)}`
-    : ''
-  const interaction = interactive
-    ? `\n- "interactive": the learner does the task inside a block. State the goal in 1–2 sentences and provide the grading data in "interaction".\n${interactionInstructions(blocks)}`
-    : ''
-  const completed = (assessment ? [mod] : plan.modules.slice(0, moduleIndex + 1))
-    .flatMap((m) => m.lessons.slice(0, m === mod ? lessonIndex : undefined).filter((l) => l.status === 'done'))
-  const earlier = completed.slice(assessment ? -8 : -4).map((l) => clip(l.focus || l.title, 120)).filter(Boolean)
-  const gaps = (weakSpots || []).slice(0, 4).map((spot) => clip(spot, 100)).filter(Boolean)
-  const sequence = assessment
-    ? 'Use 4–6 check exercises on completed topics in this module. Mix the available exercise types to match the skill. Use code only for coding skills.'
-    : `Use 7–9 cards in order:
-1. One or two learn cards with a worked example and the syntax needed to reproduce it.
-2. At least three practice cards, usually four. Predict, complete one gap, modify and explain. Include at least one productive task (${productive}).
-3. One or two checks on the same mechanism with less scaffolding: ${CHECK_BY_KIND[lesson.kind] || CHECK_BY_KIND.mixed}. Use familiar syntax.
-4. Optional final choice challenge on a demonstrated mechanism.
-${design ? 'Use decisions, predictions, estimates and explanations.' : 'A coding check needs two preceding coding practice cards, first a tiny completion, then a small modification.'}`
-
-  return {
-    schema: lessonSchema(blocks, lesson.kind, runtime, activity),
-    ...(activity !== 'standard' && { decode: (data: unknown) => includePlannedActivity(data, { activity, blocks, assessment, runtime }) }),
-    prompt: `Prepare one short lesson.
-
-## Sequence
-${sequence}${activityRules}
-
-## Introduction and teaching
-- "summary": 1–2 sentences introducing a practical problem. "outcomes": 3 short skills in the form used after “learn to”. "relevance": link to the learner's goal. "focus": what to watch without revealing the answer.
-- "hero": 3–6 short literal values or operations in left-to-right order, or []. Use very short labels, empty for symbols.
-- Use the learner's stated experience. Explain unfamiliar concepts at first use regardless of seniority. Use "prerequisites" for terms needing a brief explanation and a simpler example.
-- Use small, distinct practice variants, with an explanation and 2–3 progressive hints for practice and checks. Keep reminders usable in checks. Save subtleties for a challenge.
-${domain === 'machine-learning' ? '- Show how a change affects a metric or errors. Explain new metrics and hyperparameters with concrete values. Use deterministic scikit-learn workflows.\n' : ''}
-
-## Cards
-Follow the schema for each card type. Use an empty string or array for inapplicable fields that exist in that type.
-${assessment ? '' : '- "learn": name one concept. Explain the problem, mechanism and what to watch in up to 70 words. Give up to 8 lines of example code where useful, a brief explanation and 2–3 key points.\n'}- "choice": 3–4 options, zero-based "correctIndex" and a brief explanation. For output questions use exact output and plausible mistakes.
-- "open": one question, a concise reference answer and a key point per criterion.
-${design ? '' : `- "code": 3–5 requirements. State exact output only if required. Give one analogous syntax reminder per concept, a concise scaffold and a complete reference solution. The starter must fail a test and the reference must pass all tests. Use consistent identifiers.
-${codeRules(lang, runtime, sandboxEnvironment(plan))}\n`}${visualization}${interaction}
-- Give 2–4 concise flashcards for the key concepts.
-
-## Context
-Learner: ${clip(profile.description, 2000)}
-Level: ${clip(plan.level, 60)} — ${clip(plan.levelSummary, 220)}
-Daily time: ${profile.minutesPerDay} min. Style: ${STYLE_LABEL[profile.style] || STYLE_LABEL.balanced}
-Goal: ${clip(plan.goal, 240)}
-${gaps.length ? `Gaps: ${gaps.join('; ')}\n` : ''}Module: ${clip(mod.title, 100)} — ${clip(mod.description, 220)}
-Lesson: ${clip(lesson.title, 100)} (${lesson.kind}, ${lang}). Focus: ${clip(lesson.focus, 240)}
-${earlier.length ? `Completed topics: ${earlier.join('; ')}` : ''}`.trimEnd(),
-  }
 }
 
 // ---------------------------------------------------------------- test repair
@@ -415,10 +45,6 @@ function fmtRun(run?: TestRun | null) {
 
 const fixSandboxSchema = obj({ files: fileArr, testFiles: fileArr, solutionFiles: fileArr, testCommand: str, note: str })
 
-function fmtFiles(list?: WorkspaceFile[]) {
-  return (list || []).map((f) => `### ${f.path}\n\`\`\`\n${f.content}\n\`\`\``).join('\n\n') || '(none)'
-}
-
 export function fixTestsTask({ exercise, language, solutionRun, starterRun, runtime }: {
   exercise: Exercise
   language?: string
@@ -427,6 +53,25 @@ export function fixTestsTask({ exercise, language, solutionRun, starterRun, runt
   runtime?: Runtime
 }) {
   const lang = language || exercise.codeLanguage || 'javascript'
+  if (usesProjectPreview(runtime)) {
+    return {
+      schema: obj({ files: fileArr, solutionFiles: fileArr, browserChecks: browserChecksSchema, note: str }),
+      prompt: `Repair this project exercise using the actual Chromium test output. Preserve requirements and make the starter compile while failing a check. Make the reference solution pass all checks.
+
+${exercise.prompt}
+${(exercise.requirements || []).join('\n')}
+
+Starter source files:
+${fmtFiles(exercise.files?.filter(({ path }) => path === exercise.fileName))}
+Solution changes:
+${fmtFiles(exercise.solutionFiles)}
+Browser checks: ${JSON.stringify(exercise.browserChecks)}
+Starter run: ${fmtRun(starterRun)}
+Solution run: ${fmtRun(solutionRun)}
+Return corrected source files, solution changes and browser checks.
+${codeRules(lang, runtime)}`,
+    }
+  }
   if (runtime === 'docker') {
     return {
       schema: fixSandboxSchema,
@@ -460,7 +105,7 @@ ${fmtRun(starterRun)}
 ## Repair
 Find and fix the cause, such as a compile error, incorrect path or command, wrong expected value, missing PASS/FAIL output, or an unavailable dependency. Preserve the explicit requirements, including any required module path. The container has no network. Return complete "files", "testFiles", "solutionFiles" and "testCommand". In "note", summarize the fix in one sentence.
 ${exercise.datasetFile ? `Keep the attached "${exercise.datasetFile}" unchanged. It is restored automatically, so omit it from output file arrays.\n` : ''}
-${codeRules(lang, 'docker', exercise.environment || lang)}`,
+${codeRules(lang, 'docker', exercise.environment || lang, envFor(exercise.environment)?.project)}`,
     }
   }
   return {

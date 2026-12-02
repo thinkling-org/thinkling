@@ -170,10 +170,11 @@ describe('run artifacts', () => {
     expect(artifacts.tables).toEqual([{ name: 'średnia cena', csv: 'a,b\n1,2\n' }])
   })
 
-  it('keeps terminal artifacts out of the workspace file tree', () => {
+  it('keeps terminal artifacts out of the workspace file tree', async () => {
+    const { listFiles } = await import('../../server/workspace-files.ts')
     SB.seedWorkspace('ml-artifacts', [{ path: 'train.py', content: 'print(1)\n' }], { lang: 'python-ml', reset: true })
     fs.mkdirSync(path.join(dataDir, 'workspaces', 'ml-artifacts', '.thinkling'))
-    expect(SB.listFiles('ml-artifacts').map((entry) => entry.path)).toEqual(['train.py'])
+    expect(listFiles('ml-artifacts').map((entry) => entry.path)).toEqual(['train.py'])
   })
 })
 

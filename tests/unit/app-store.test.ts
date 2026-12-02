@@ -3,6 +3,7 @@ import { createPinia, disposePinia } from 'pinia'
 import { nextTick } from 'vue'
 import type { CachedLesson, LessonContent, PlanDescription, Profile } from '../../src/domain.ts'
 import { useApp } from '../../src/stores/app.ts'
+import type { ProjectRecipe } from '../../src/lib/project-recipe.ts'
 
 const fetchResponse = vi.fn<typeof fetch>()
 const profile: Profile = { description: 'Learn asynchronous JavaScript', minutesPerDay: 20, style: 'code' }
@@ -63,6 +64,32 @@ afterEach(() => {
 })
 
 describe('saved settings', () => {
+  it('blocks autosave and an explicit save after failed loading, then restores state on retry', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchResponse
+      .mockResolvedValueOnce(new Response('State unavailable', { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ stats: { xp: 80 } }))
+      .mockResolvedValueOnce(Response.json({ providers: {} }))
+      .mockResolvedValueOnce(Response.json({ available: false }))
+
+    try {
+      await store.load()
+      expect(store.loaded).toBe(false)
+      expect(store.loadFailed).toBe(true)
+      store.addXp(10)
+      await vi.advanceTimersByTimeAsync(500)
+      await expect(store.saveNow()).rejects.toThrow("Couldn't load saved state")
+      expect(fetchResponse).toHaveBeenCalledTimes(1)
+
+      await store.load()
+      expect(store.loaded).toBe(true)
+      expect(store.loadFailed).toBe(false)
+      expect(store.stats.xp).toBe(80)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('loads an older learning plan and preserves defaults for omitted preferences', async () => {
     const plan = { ...planDescription, modules: [], createdAt: Date.now() }
     fetchResponse
@@ -186,6 +213,60 @@ describe('learning plan', () => {
     vi.spyOn(store, 'refreshStatus').mockResolvedValue(undefined)
   })
 
+  it('prepares the AI-selected project on plan start and saves only lesson-specific files', async () => {
+    const project: ProjectRecipe = {
+      toolchain: 'composer', initializer: 'laravel/laravel', version: 'latest',
+      options: [], buildScript: '', outputDirectory: '',
+    }
+    const description: PlanDescription = {
+      ...planDescription, language: 'php', framework: 'Laravel', project,
+      modules: [{ ...planDescription.modules[0], lessons: [{ title: 'Add a route', kind: 'code', focus: 'Handle an HTTP request' }] }],
+    }
+    const exercise = {
+      type: 'code', stage: 'check', prompt: 'Return the task title.',
+      fileName: 'routes/web.php', files: [{ path: 'routes/web.php', content: '<?php // TODO' }],
+      solutionFiles: [{ path: 'routes/web.php', content: '<?php echo "Tasks";' }],
+      testFiles: [{ path: 'tests/check.php', content: '<?php // check the title' }],
+      testCommand: 'php tests/check.php', testsStatus: 'verified',
+    }
+    const practice = {
+      ...exercise, stage: 'practice', explanation: 'A route maps a path to a response.',
+      hints: ['Look at the route handler.'],
+      syntax: [{ title: 'Route handler', code: 'Route::get($path, $handler);', explanation: 'The handler supplies the response.' }],
+    }
+    const prepared = {
+      environment: `project-${'a'.repeat(32)}`,
+      files: [{ path: 'composer.json', content: '{"require":{"laravel/framework":"^13.0"}}' }],
+    }
+    store.docker = { available: true, envs: { php: 'PHP' } }
+    fetchResponse
+      .mockResolvedValueOnce(resultResponse(description))
+      .mockResolvedValueOnce(Response.json(prepared))
+      .mockResolvedValueOnce(Response.json(prepared))
+      .mockResolvedValueOnce(resultResponse({
+        ...lessonContent,
+        exercises: [lessonContent.exercises[0], practice, { ...practice, prompt: 'Return a different title.' }, exercise],
+      }))
+    await store.generatePlan(profile)
+    expect(fetchResponse).toHaveBeenCalledTimes(1)
+
+    await store.preparePlanEnvironment()
+    const lesson = await store.ensureLesson(store.currentLesson!.id)
+
+    expect(lesson.exercises).toHaveLength(4)
+    expect(lesson.exercises.at(-1)).toMatchObject({
+      files: exercise.files, testFiles: exercise.testFiles, environment: prepared.environment, runtime: 'docker',
+    })
+    const requests = fetchResponse.mock.calls.filter(([url]) => url === '/api/sandbox/projects')
+    expect(requests.map(([, options]) => JSON.parse(String(options.body)))).toEqual([
+      { recipe: project, planId: store.plan?.createdAt },
+      { recipe: project, planId: store.plan?.createdAt },
+    ])
+    expect(fetchResponse).toHaveBeenLastCalledWith('/api/ai/lesson', expect.objectContaining({
+      body: expect.stringContaining('"project":{"environment":"project-'),
+    }))
+  })
+
   it('prepares just the selected plan environment even when the first lesson is theory', async () => {
     const mlPlan: PlanDescription = {
       ...planDescription, language: 'python', domain: 'machine-learning',
@@ -273,7 +354,7 @@ describe('learning plan', () => {
     expect(fetchResponse.mock.calls.slice(1).map(([, options]) => JSON.parse(String(options.body)).runtime)).toEqual(['review', 'docker'])
   })
 
-  it('unlocks the next lesson and awards completion XP once per lesson', async () => {
+  it('unlocks the next lesson and awards the right bonus on first completion and replay', async () => {
     fetchResponse.mockResolvedValueOnce(resultResponse(planDescription))
     await store.generatePlan(profile)
 
@@ -285,13 +366,25 @@ describe('learning plan', () => {
     store.lessons[first.id] = cached
     store.lessons[second.id] = cached
 
-    store.completeLesson(first.id, { xp: 10 })
+    expect(store.completeLesson(first.id, 10)).toEqual({
+      isFirstCompletion: true,
+      exerciseXp: 10,
+      completionBonusXp: 20,
+      totalXp: 30,
+    })
     expect(store.doneCount).toBe(1)
     expect(store.currentLesson?.id).toBe(second.id)
     expect(store.stats.xp).toBe(30)
     expect(store.flashcards).toHaveLength(1)
 
-    store.completeLesson(first.id, { xp: 10 })
+    store.lessons[first.id] = { ...cached, flashcards: [{ front: 'New review prompt', back: 'New answer' }] }
+    expect(store.completeLesson(first.id, 10)).toEqual({
+      isFirstCompletion: false,
+      exerciseXp: 10,
+      completionBonusXp: 5,
+      totalXp: 15,
+    })
+    expect(store.currentLesson?.id).toBe(second.id)
     expect(store.stats.xp).toBe(45)
     expect(store.flashcards).toHaveLength(1)
   })
@@ -314,6 +407,54 @@ describe('learning plan', () => {
     await expect(store.ensureLesson(id)).resolves.toMatchObject({ flashcards: lessonContent.flashcards })
     const requests = fetchResponse.mock.calls.filter(([url]) => url === '/api/ai/lesson')
     expect(requests).toHaveLength(1)
+  })
+
+  it('keeps a late lesson response out of a replacement plan with the same lesson ID', async () => {
+    const oldResponse = Promise.withResolvers<Response>()
+    const newResponse = Promise.withResolvers<Response>()
+    fetchResponse
+      .mockResolvedValueOnce(resultResponse(planDescription))
+      .mockReturnValueOnce(oldResponse.promise)
+      .mockResolvedValueOnce(resultResponse({ ...planDescription, title: 'Revised JavaScript' }))
+      .mockReturnValueOnce(newResponse.promise)
+
+    await store.generatePlan(profile)
+    store.docker = { available: true }
+    const id = store.currentLesson!.id
+    const oldLesson = expect(store.ensureLesson(id)).rejects.toThrow('Lesson not found')
+
+    await store.refinePlan('Spend more time on examples')
+    expect(store.currentLesson?.id).toBe(id)
+    const newLesson = store.ensureLesson(id)
+
+    oldResponse.resolve(resultResponse(lessonContent))
+    await oldLesson
+    expect(store.lessons[id]).toBeUndefined()
+    expect(store.lessonGen[id]).toMatchObject({ error: null })
+
+    const revisedIntro = { ...lessonContent.intro, focus: 'Follow one concrete example' }
+    newResponse.resolve(resultResponse({ ...lessonContent, intro: revisedIntro }))
+    await expect(newLesson).resolves.toMatchObject({ intro: revisedIntro })
+    expect(store.lessons[id].intro).toEqual(revisedIntro)
+  })
+
+  it('ignores a plan response that arrives after the learner resets the plan', async () => {
+    const requested = Promise.withResolvers<void>()
+    const response = Promise.withResolvers<Response>()
+    fetchResponse.mockImplementationOnce(() => {
+      requested.resolve()
+      return response.promise
+    })
+
+    const generation = store.generatePlan(profile)
+    await requested.promise
+    store.resetPlan()
+    response.resolve(resultResponse(planDescription))
+    await generation
+
+    expect(store.plan).toBeNull()
+    expect(store.gen).toMatchObject({ status: 'idle', partial: null })
+    expect(store.lessonGen).toEqual({})
   })
 
   it('replaces an unfinished old lesson with the guided format on next load', async () => {
@@ -412,7 +553,7 @@ describe('learning plan', () => {
     const cached: CachedLesson = { ...lessonContent, format: 4, generatedAt: Date.now() }
     store.lessons[completed.id] = cached
     store.lessons[outdated.id] = cached
-    store.completeLesson(completed.id, { xp: 1 })
+    store.completeLesson(completed.id, 1)
     store.addWeakSpot('Microtasks')
     const createdAt = store.plan!.createdAt
 

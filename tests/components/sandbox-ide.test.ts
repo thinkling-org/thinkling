@@ -33,6 +33,50 @@ async function render(extra = {}) {
 }
 
 describe('sandbox IDE actions', () => {
+  it('groups files by folder and reveals the selected tab after collapsing the tree', async () => {
+    const entries = [
+      { path: 'example10.py', dir: false, size: 12 },
+      { path: 'example2.py', dir: false, size: 12 },
+      { path: 'src', dir: true, size: 0 },
+      { path: 'src/features/lesson.py', dir: false, size: 12 },
+      { path: 'vendor', dir: true, skipped: true, size: 0 },
+      { path: 'vendor/autoload.php', dir: false, size: 12 },
+      ...files,
+    ]
+    vi.mocked(sandbox.open).mockResolvedValue({ env: 'Python', files: entries })
+    vi.mocked(sandbox.files).mockResolvedValue(entries)
+    const wrapper = await render()
+    const row = (path: string) => wrapper.get(`.tree button[title="${path}"]`)
+    const hasRow = (path: string) => wrapper.find(`.tree button[title="${path}"]`).exists()
+
+    expect(wrapper.findAll('.tree-list .node').map((item) => item.attributes('title'))).toEqual([
+      'src', 'tests', 'vendor', 'example2.py', 'example10.py', 'main.py',
+    ])
+    expect(row('src').attributes('aria-expanded')).toBe('false')
+    expect(row('vendor').attributes('disabled')).toBeDefined()
+    expect(hasRow('vendor/autoload.php')).toBe(false)
+    await row('src').trigger('click')
+    expect(row('src').attributes('aria-expanded')).toBe('true')
+    expect(hasRow('src/features/lesson.py')).toBe(false)
+    await row('src/features').trigger('click')
+    await row('src/features/lesson.py').trigger('click')
+    await flushPromises()
+    expect(row('src/features/lesson.py').attributes('aria-current')).toBe('true')
+
+    await wrapper.get('button[aria-label="Refresh"]').trigger('click')
+    await flushPromises()
+    expect(hasRow('src/features/lesson.py')).toBe(true)
+    await wrapper.get('button[aria-label="Collapse all folders"]').trigger('click')
+    expect(row('src').attributes('aria-expanded')).toBe('false')
+    expect(hasRow('src/features/lesson.py')).toBe(false)
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toContain('lesson.py')
+
+    await row('main.py').trigger('click')
+    const lessonTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().includes('lesson.py'))!
+    await lessonTab.trigger('click')
+    expect(row('src/features/lesson.py').attributes('aria-current')).toBe('true')
+  })
+
   it('saves pending edits before running tests and shows their output', async () => {
     const wrapper = await render()
     await wrapper.get('textarea').setValue('latest work')
@@ -56,9 +100,11 @@ describe('sandbox IDE actions', () => {
 
   it('sends commands to the terminal after saving and switching panels', async () => {
     const wrapper = await render()
+    await wrapper.get('textarea').setValue('latest work')
     await wrapper.get('[title="Enter the test command in the terminal"]').trigger('click')
-    await flushPromises(); await vi.advanceTimersByTimeAsync(50)
+    await flushPromises()
     expect(terminalRun).toHaveBeenCalledWith('pytest')
+    expect(vi.mocked(sandbox.write).mock.invocationCallOrder[0]).toBeLessThan(terminalRun.mock.invocationCallOrder[0])
   })
 
   it('restores starter files only after confirmation', async () => {

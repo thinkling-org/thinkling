@@ -41,6 +41,11 @@ defineProps({
     <template v-else-if="name === 'check'"><path d="M5 12l5 5 9-10" /></template>
     <template v-else-if="name === 'x'"><path d="M7 7l10 10M17 7L7 17" /></template>
     <template v-else-if="name === 'list'"><path d="M4 6h16M4 12h16M4 18h10" /></template>
+    <template v-else-if="name === 'chevron-right'"><path d="m9 6 6 6-6 6" /></template>
+    <template v-else-if="name === 'folder'"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></template>
+    <template v-else-if="name === 'file'"><path d="M6 3h7l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM13 3v6h5" /></template>
+    <template v-else-if="name === 'file-image'"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8" cy="9" r="1" /><path d="m4 17 5-5 3 3 4-5 5 6" /></template>
+    <template v-else-if="name === 'collapse-folders'"><path d="m7 4 5 5 5-5M7 20l5-5 5 5M4 12h16" /></template>
     <template v-else-if="name === 'arrow-right'"><path d="M5 12h14M13 6l6 6-6 6" /></template>
     <template v-else-if="name === 'arrow-left'"><path d="M19 12H5M11 6l-6 6 6 6" /></template>
     <template v-else-if="name === 'play'"><path d="M7 5v14l11-7z" /></template>

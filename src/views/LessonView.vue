@@ -25,6 +25,7 @@ import CodeExercise from '../components/exercises/CodeExercise.vue'
 import InteractiveExercise from '../components/exercises/InteractiveExercise.vue'
 import ExerciseSupport from '../components/exercises/ExerciseSupport.vue'
 import { UiButton, UiIconButton, UiProgress } from '../components/ui/index.ts'
+import { isProjectExercise } from '../lib/project-exercise.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,12 +38,16 @@ const {
   load, regenerate, finish, commitTime,
 } = useLessonSession(lessonId)
 const providerName = computed(() => getAiProvider(app.settings.provider).shortName)
+const opensProjectEditor = computed(() => {
+  const following = exercises.value[exerciseIndex.value + 1]
+  return exercise.value?.type === 'learn' && isProjectExercise(following)
+})
 
 const stage = useTemplateRef('stage')
 const codeEditor = useTemplateRef('codeEditor')
 const {
   answers, issues, result, answeredCount, busy, xp, canCheck, codeRetrying,
-  initialize, reset, accuracyFor, masteryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
+  initialize, reset, summaryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
 } = useLessonAssessment({
   currentExercise: exercise,
   title: () => meta.value?.title,
@@ -133,7 +138,8 @@ function goToExercise(index: number) {
     exerciseIndex.value = index
     return
   }
-  finish(xp.value, accuracyFor(exercises.value), masteryFor(exercises.value))
+  const { accuracy, mastery } = summaryFor(exercises.value)
+  finish(xp.value, accuracy, mastery)
   play('complete')
 }
 
@@ -208,7 +214,7 @@ const dockerPrompt = shallowRef<'none' | 'new' | 'generated'>('none')
 async function begin() {
   await app.refreshStatus().catch(() => {})
   if (app.lessonNeedsDocker(lessonId.value)) {
-    dockerPrompt.value = app.lessonReady(lessonId.value) ? 'generated' : 'new'
+    dockerPrompt.value = app.lessonReady(lessonId.value) || app.projectRecipeForLesson(lessonId.value) ? 'generated' : 'new'
     return
   }
   load(initialize)
@@ -325,6 +331,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
           :exercise="exercise"
           :result="result"
           :busy="busy"
+          :preview-covered="drawerOpen || showTrace"
           @submit="check"
         />
         <InteractiveExercise
@@ -369,6 +376,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
       :can-check="canCheck"
       :tracing="showTrace"
       :next-step="hasNextComparisonStep"
+      :opens-project-editor="opensProjectEditor"
       :can-skip-learn="!comparisonVariant || hasNextComparisonStep"
       @back="back"
       @ask="openAsk"

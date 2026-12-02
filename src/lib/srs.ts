@@ -4,6 +4,7 @@ import type { Flashcard, FlashcardText, Rating } from '../domain.ts'
 
 const MIN = 60_000
 const DAY = 24 * 60 * MIN
+const REVIEW_SCORE: Record<Rating, number> = { again: 0, hard: 0.5, good: 0.85, easy: 1 }
 
 export const RATINGS: readonly { id: Rating; label: string; tone: string }[] = [
   { id: 'again', label: 'Again', tone: 'red' },
@@ -49,6 +50,22 @@ export function schedule(
     default:
       interval = interval < 1 ? 4 : interval * ease * 1.3
       return { due: now + interval * DAY, interval, ease: ease + 0.15 }
+  }
+}
+
+export function reviewFlashcard(card: Flashcard, rating: Rating) {
+  const repeatInSession = rating === 'again'
+  const cardUpdate = {
+    ...schedule(card, rating),
+    reps: card.reps + 1,
+    lapses: repeatInSession ? card.lapses + 1 : card.lapses,
+  }
+
+  return {
+    cardUpdate,
+    repeatInSession,
+    score: REVIEW_SCORE[rating],
+    earnedXp: repeatInSession ? 1 : 3,
   }
 }
 

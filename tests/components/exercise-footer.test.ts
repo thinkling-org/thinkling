@@ -3,9 +3,10 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import ExerciseFooter from '../../src/components/exercises/ExerciseFooter.vue'
+import type { Exercise } from '../../src/domain.ts'
 
 enableAutoUnmount(afterEach)
-const exercise = { id: 'practice', type: 'code', stage: 'practice', prompt: 'Complete a small fragment.' }
+const exercise: Exercise = { id: 'practice', type: 'code', stage: 'practice', prompt: 'Complete a small fragment.' }
 
 function render(status = 'correct') {
   return mount(ExerciseFooter, { props: {

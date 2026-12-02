@@ -18,8 +18,41 @@ nauczyciela programowania. Opisujesz, co już umiesz i czego chcesz się nauczy�
 kurs: moduły, lekcje, ćwiczenia i ocenę poziomu. Uczysz się w krótkich sesjach z XP, seriami dni i fiszkami,
 piszesz prawdziwy kod w edytorze znanym z VS Code i dostajesz informację zwrotną do każdej odpowiedzi.
 
-Wszystko działa na Twoim komputerze i korzysta z Twojej **subskrypcji Claude lub ChatGPT** przez oficjalne
-CLI, więc nie konfigurujesz klucza API i nie płacisz za tokeny.
+Plan, postępy i pliki projektów są zapisywane na Twoim komputerze. Thinkling korzysta z zalogowanego
+**Claude Code lub Codex CLI**, żeby generować lekcje i dawać wskazówki w ramach Twojej subskrypcji AI.
+
+![Ćwiczenie Vue w Thinkling z plikami projektu, edytorem Monaco i podglądem listy lektur w Chromium](docs/screenshots/vue-workspace.png)
+
+*Ćwiczenie Vue w wersji deweloperskiej.*
+
+## Szybki start
+
+Najprościej zacząć od aplikacji desktopowej.
+
+1. **Pobierz Thinkling** ze strony **[thinkling.org](https://thinkling.org/#download)**. Wybierz Windows (`.exe`),
+   macOS (`.dmg` na Apple Silicon lub Intela) albo Linuksa (`.AppImage` lub `.deb`).
+2. **Zainstaluj silnik AI i zaloguj się**: [Claude Code](https://code.claude.com/docs/en/quickstart) (`claude`)
+   z subskrypcją Claude **albo** [Codex CLI](https://github.com/openai/codex) (`codex`) z subskrypcją ChatGPT.
+3. **Otwórz Thinkling.** [Kreator konfiguracji](#kreator-pierwszego-uruchomienia) znajdzie CLI, sprawdzi
+   logowanie i może skonfigurować Dockera oraz dyktowanie. Potem opisz, czego chcesz się nauczyć.
+
+Na pierwszą lekcję możesz wpisać „Znam podstawy JavaScriptu i chcę poćwiczyć funkcje na krótkich zadaniach”.
+Ćwiczenia JavaScript i TypeScript uruchamiane w przeglądarce działają bez Dockera.
+
+Na Windowsie i w wersji AppImage na Linuksie Thinkling może zainstalować aktualizację z [GitHub Releases](https://github.com/thinkling-org/thinkling/releases)
+po kliknięciu **Uruchom ponownie i zaktualizuj**. Na macOS i dla pakietu `.deb` pobierz nową wersję z zakładki Releases.
+
+### Wymagania
+
+| | |
+|---|---|
+| **Wymagane** | Zalogowane Claude Code (`claude`) **lub** Codex (`codex`). Thinkling szuka binarki w `PATH`, `~/.local/bin`, rozszerzeniach VS Code/Cursor i w instalacji Codex. Ścieżkę możesz też podać w Ustawieniach. |
+| **Do ćwiczeń projektowych i kontenerowych** | **Docker** do uruchamiania projektów frameworkowych, piaskownicy i terminala. Przy pierwszym uruchomieniu mogą zostać pobrane obrazy i zależności projektu. |
+| **Do dyktowania** | **Python 3.10 lub nowszy**. Zalecane są wersje 3.10–3.13. |
+| **Tylko ze źródeł** | **Node.js 24.15.0** lub nowszy. [`.nvmrc`](.nvmrc) wskazuje Node.js 24 LTS. Paczka desktopowa zawiera własne środowisko uruchomieniowe. |
+
+Jeśli utkniesz lub znajdziesz problem w lekcji, [dodaj zgłoszenie](https://github.com/thinkling-org/thinkling/issues/new).
+Podaj system, wersję Thinkling, dostawcę AI i krok, na którym problem wystąpił.
 
 ## Funkcje
 
@@ -31,37 +64,18 @@ CLI, więc nie konfigurujesz klucza API i nie płacisz za tokeny.
   - **„co wypisze ten kod?”**: quiz z wyjaśnieniem i przyciskiem „wyjaśnij krok po kroku”,
   - **zadania w edytorze Monaco**: testy JS/TS uruchamiane w Web Workerze, a review modelu pojawia się jako
     komentarze przypięte do linii, z przyciskiem „Zastosuj poprawkę”.
-- **Prawdziwa piaskownica.** Z Dockerem zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL działają
+- **Nauka frameworków w działającym projekcie.** Edytujesz komponenty Vue i budujesz podgląd w Chromium
+  w aplikacji desktopowej albo zmieniasz trasę w Laravelu i uruchamiasz jej testy. Docker przygotowuje środowisko projektu dla planu nauki.
+- **Piaskownica z terminalem.** Z Dockerem zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL działają
   w odizolowanych kontenerach z drzewem plików i terminalem.
-- **Fiszki** z powtórkami rozłożonymi w czasie. Twoje błędy automatycznie trafiają do talii.
-- **„Dopytaj Claude”**: czat w kontekście bieżącego ćwiczenia.
+- **Fiszki** z powtórkami rozłożonymi w czasie, tworzone z materiału lekcji i wybranych błędów.
+- **Pytania uzupełniające** dotyczące bieżącego ćwiczenia.
 - **Lokalne dyktowanie** z Faster Whisper: odpowiadasz głosem zamiast pisać.
 - Interfejs w **12 językach**: angielskim, niemieckim, hiszpańskim, francuskim, włoskim, polskim, portugalskim,
   rosyjskim, ukraińskim, japońskim, koreańskim i chińskim (uproszczonym). Przy pierwszym uruchomieniu Thinkling wybiera język systemu lub
   przeglądarki, a nowe odpowiedzi AI powstają w tym języku. Zmienisz go w **Ustawieniach → Język**.
 
-## Szybki start
-
-Najprościej zacząć od aplikacji desktopowej.
-
-1. **Pobierz Thinkling** ze strony **[thinkling.org](https://thinkling.org/#download)**. Strona zawsze prowadzi
-   do najnowszego wydania. Instalator na Windows jest już dostępny; wersje na macOS i Linuksa są w przygotowaniu,
-   a do tego czasu możesz [uruchomić Thinkling ze źródeł](#uruchomienie-ze-źródeł).
-2. **Zainstaluj silnik AI i zaloguj się**: [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
-   z subskrypcją Claude **albo** [Codex CLI](https://github.com/openai/codex) (`codex`) z subskrypcją ChatGPT.
-3. **Otwórz Thinkling.** [Kreator konfiguracji](#kreator-pierwszego-uruchomienia) znajdzie CLI, sprawdzi
-   logowanie i może skonfigurować Dockera oraz dyktowanie. Potem opisz, czego chcesz się nauczyć.
-
-Zainstalowana aplikacja aktualizuje się z [GitHub Releases](https://github.com/thinkling-org/thinkling/releases).
-Informuje o nowej wersji i instaluje ją dopiero po kliknięciu **Uruchom ponownie i zaktualizuj**.
-
-### Wymagania
-
-| | |
-|---|---|
-| **Wymagane** | Zalogowane Claude Code (`claude`) **lub** Codex (`codex`). Thinkling szuka binarki w `PATH`, `~/.local/bin`, rozszerzeniach VS Code/Cursor i w instalacji Codex. Ścieżkę możesz też podać w Ustawieniach. |
-| **Opcjonalne** | **Docker** do piaskownicy i terminala. **Python 3.10–3.13** do dyktowania. |
-| **Tylko ze źródeł** | **Node.js 24.15.0** lub nowszy. [`.nvmrc`](.nvmrc) wskazuje Node.js 24 LTS. Instalator Windows zawiera własne środowisko uruchomieniowe. |
+![Ścieżka nauki w Thinkling z pierwszym modułem Vue i kartą rozpoczęcia pierwszej lekcji](docs/screenshots/learning-path.png)
 
 ## Uruchomienie ze źródeł
 
@@ -131,59 +145,70 @@ Instalacje działają w tle po stronie serwera, więc odświeżenie strony ich n
 W **Ustawieniach** każdy dostawca ma własny wybór modelu i effortu (zapamiętywany przy przełączaniu Claude ↔ Codex):
 
 - **Claude Code**: aliasy `fable`, `opus`, `sonnet`, `haiku` (albo pełny identyfikator) i `--effort low…max`.
-- **Codex**: lista modeli pobierana z `codex debug models` wraz z obsługiwanymi poziomami, przekazywana jako
-  `-m <model> -c model_reasoning_effort=<poziom>`.
+- **Codex**: Thinkling odczytuje listę modeli i poziomy wysiłku z `codex debug models` lub z lokalnej pamięci
+  podręcznej. Wybrany model i poziom przekazuje jako `-m <model> -c model_reasoning_effort=<poziom>`.
 
 ## Dyktowanie
 
 Zainstalujesz je w sekcji **Ustawienia → Dyktowanie**.
 
-W aktywnym polu tekstowym kliknij mikrofon lub użyj **Alt+Shift+M**. Drugie
+W polu tekstowym lub polu wyszukiwania kliknij mikrofon lub użyj **Alt+Shift+M**. Drugie
 kliknięcie kończy nagrywanie i wstawia rozpoznany tekst w miejscu kursora.
 Thinkling przetwarza nagranie lokalnie przez Faster Whisper (model `small`, CPU int8).
 
-Instalacja lokalna używa `data/whisper/venv/bin/python` i wag w `data/whisper/model`.
-Na innym komputerze zainstaluj pakiety z `server/whisper-requirements.txt`
-w środowisku wirtualnym, pobierz
-[model small](https://huggingface.co/Systran/faster-whisper-small) i ustaw
-`WHISPER_PYTHON` oraz `WHISPER_MODEL`, jeśli używasz innych ścieżek.
+W katalogu danych Thinkling używa `whisper/venv/Scripts/python.exe` na Windowsie i `whisper/venv/bin/python`
+na macOS oraz Linuksie. Wagi modelu są w `whisper/model`. Przy ręcznej instalacji zainstaluj pakiety z
+`server/whisper-requirements.txt` w środowisku wirtualnym, pobierz
+[model small](https://huggingface.co/Systran/faster-whisper-small) i ustaw `WHISPER_PYTHON` oraz `WHISPER_MODEL`
+na wybrane ścieżki.
 
 ## Jak to działa
 
 ```
-Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Express :3141  ──spawn──▶  claude -p … --json-schema
+Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Lokalny Express  ──spawn──▶  claude -p … --json-schema
                                                    │                       codex exec … --output-schema
                                                    └── data/db.json (plan, postęp, fiszki, ustawienia)
 ```
 
-- Każde zapytanie to osobny proces CLI z wyłączonymi narzędziami (`--tools ""`), bez zapisywania sesji,
-  uruchamiany w katalogu tymczasowym. Wynik ma ustrukturyzowaną postać i jest walidowany schematem JSON.
-- Proces CLI dostaje środowisko bez `ANTHROPIC_API_KEY` i `OPENAI_API_KEY`, więc zawsze korzysta z logowania subskrypcją.
-- Prompty i schematy są w [server/prompts.ts](server/prompts.ts), a uruchamianie CLI w [server/providers.ts](server/providers.ts).
-- Testy zadań JS/TS działają w przeglądarce ([src/lib/runner.worker.ts](src/lib/runner.worker.ts)): `test`, `expect`, `mockFn`, `sleep`.
-  TypeScript jest transpilowany przez worker TS z Monaco. Rozwiązania w innych językach ocenia sam model, bez uruchamiania kodu.
+- Każde zapytanie do AI uruchamia osobny proces CLI w katalogu tymczasowym. Claude Code działa z wyłączonymi
+  narzędziami i zapisem sesji. Codex działa w piaskownicy tylko do odczytu z opcją `--ephemeral`. Zadania
+  wymagające ustrukturyzowanej odpowiedzi przekazują CLI schemat JSON.
+- Thinkling usuwa klucz API wybranego dostawcy ze środowiska procesu CLI, żeby skorzystać z logowania subskrypcją.
+- Prompty planów i lekcji są w [server/learning-prompts.ts](server/learning-prompts.ts). Prompty oceniania, naprawy testów i pomocy są w [server/prompts.ts](server/prompts.ts). Za uruchamianie CLI odpowiada [server/providers.ts](server/providers.ts).
+- Przeglądarkowe ćwiczenia JS/TS używają [Web Workera](src/lib/runner.worker.ts) z `test`, `expect`, `mockFn` i `sleep`.
+  TypeScript jest wcześniej transpilowany przez worker TS z Monaco. Ćwiczenia skonfigurowane do pracy w Dockerze używają piaskownicy.
 
 ## Piaskownica (Docker): prawdziwy edytor i terminal
+
+W kursach frameworków plan może wskazać projekt startowy z npm lub Composera. Thinkling instaluje
+zależności raz na plan i otwiera rzeczywiste pliki projektu w każdym ćwiczeniu. Projekty budowane do
+statycznych zasobów WWW mają podgląd w Chromium w aplikacji desktopowej. Projekty PHP uruchamiają lokalne testy w Dockerze.
 
 Gdy działa Docker, zadania w PHP, C++, Pythonie, Go, Ruście, Javie, C#, Ruby i SQL (a opcjonalnie też JS/TS) wykonują się w prawdziwych kontenerach. Kod jest w [server/sandbox.ts](server/sandbox.ts).
 
 - **Workspace:** każde zadanie ma własny katalog `data/workspaces/<id>`, podmontowany w kontenerze jako `/workspace`. Edytor Monaco z drzewem plików zapisuje zmiany prosto na dysk.
 - **Terminal:** prawdziwy `bash` w kontenerze (xterm.js połączony przez WebSocket).
-- **Izolacja i limity:** kod działa jako zwykły użytkownik, nie root (na Linuksie z Twoim UID), bez żadnych uprawnień jądra (capabilities) i z `no-new-privileges`. Kontener nie ma sieci, ma limit 1 GB RAM (bez swapu), 2 CPU i 512 procesów, a bezczynny jest usuwany po 20 min. Docker buduje obraz, gdy jest potrzebny, i używa go ponownie przy kolejnych uruchomieniach.
+- **Izolacja i limity.** Kod działa jako zwykły użytkownik, z odebranymi uprawnieniami jądra (capabilities) i
+  opcją `no-new-privileges`. Kontenery ćwiczeń działają bez sieci, z limitem 2 CPU, 512 procesów i domyślnie
+  1 GiB RAM (2 GiB dla uczenia maszynowego). Bezczynne kontenery są usuwane po 20 minutach. Docker buduje obraz
+  w razie potrzeby i używa go ponownie przy kolejnych uruchomieniach.
 - **Testy:** to mały harness w danym języku. Wypisuje `PASS nazwa` albo `FAIL nazwa :: opis` i kończy się kodem wyjścia 1, gdy coś nie przeszło. Rozumiany jest też format `go test -v`.
-- **Weryfikacja zadań:** przy generowaniu lekcji wzorcowe rozwiązanie musi przejść wszystkie testy, a szablon startowy musi któryś oblać. Działa to w osobnym kontenerze weryfikacyjnym, a gdy coś się nie zgadza, model dostaje jedną prośbę o poprawkę.
+- **Weryfikacja zadań.** Thinkling sprawdza, czy rozwiązanie wzorcowe przechodzi testy, a kod startowy oblewa co
+  najmniej jeden. Ćwiczenia Docker są weryfikowane w osobnej przestrzeni roboczej, a projekty frontendowe
+  uruchamiają testy przeglądarkowe w Chromium. Aplikacja może raz poprosić model o naprawę i oznacza ćwiczenia,
+  których testów nie udało się zweryfikować.
 - **Piaskownica w menu** to wolny edytor z terminalem w wybranym języku, bez zadania.
 
-Bez Dockera zadania w tych językach ocenia tylko model, a JS/TS dalej działa w Web Workerze w przeglądarce.
+Samodzielne zadania językowe mogą korzystać z oceny modelu, gdy środowisko wykonawcze jest niedostępne.
+Uruchamianie projektów frameworkowych wymaga Dockera.
 
 Skróty klawiszowe: `Enter` sprawdza odpowiedź albo przechodzi dalej, `1–4` wybiera odpowiedź, a `Ctrl+Enter` działa w polu tekstowym i w edytorze.
 W fiszkach `Spacja` odsłania odpowiedź, a `1–4` ją ocenia.
 
 ## Bezpieczeństwo
 
-Thinkling jest przeznaczone do uruchamiania wyłącznie na własnym komputerze. Serwer nasłuchuje na `127.0.0.1`
-i odrzuca żądania z obcych źródeł. Nie wystawiaj go do sieci (np. przez `HOST=0.0.0.0`): każdy, kto się do niego
-dostanie, ma terminal w piaskownicy i może zmienić binarkę uruchamianą przez aplikację.
+Thinkling działa lokalnie. Uruchamiaj serwer pod domyślnym adresem `127.0.0.1`. API odrzuca żądania przeglądarki
+z adresów innych niż lokalne, a wersja desktopowa dodatkowo autoryzuje żądania z własnego okna.
 
 ## Rozwój
 
@@ -239,7 +264,7 @@ na miejscu, żeby zachować środowiska Pythona i ścieżki kontenerów Dockera.
 wybrać katalog danych; poprzednia zmienna `CODENOMS_DATA` nadal działa jako opcja zgodności.
 Wewnętrzny identyfikator aplikacji Windows i nazwy zasobów Dockera również pozostają bez zmian.
 
-Zainstalowana aplikacja Windows sprawdza publiczne [GitHub Releases](https://github.com/thinkling-org/thinkling/releases)
+Aplikacja zainstalowana na Windowsie i AppImage na Linuksie sprawdzają publiczne [GitHub Releases](https://github.com/thinkling-org/thinkling/releases)
 przy uruchomieniu i co sześć godzin. Aktualizacja znaleziona przy starcie otwiera okno z przyciskami
 **Pobierz aktualizację** i **Później**. Można je zamknąć przyciskiem Później lub Escape; pojawia się raz
 na sesję aplikacji. Sprawdzanie okresowe i ręczne korzysta z przycisku w nagłówku. Przycisk **Dostępna aktualizacja** rozpoczyna pobieranie, pokazuje
@@ -249,7 +274,7 @@ ręczne sprawdzanie i lista zmian. W przeglądarce te elementy są ukryte, a w d
 sprawdzanie jest wyłączone.
 
 Przed restartem musi udać się zapis postępu. Dotychczasowa sekwencja zamykania Electrona zapisuje stan
-i zatrzymuje lokalny backend przed wyjściem. Dane pozostają w `%APPDATA%\Thinkling\data` lub `THINKLING_DATA`.
+i zatrzymuje lokalny backend przed wyjściem. Dane pozostają w używanym katalogu danych.
 
 Po zatwierdzeniu zmian na `main` przygotuj kolejną wersję:
 
@@ -258,10 +283,10 @@ npm version patch
 git push origin main --follow-tags
 ```
 
-Workflow `Windows release` sprawdza zgodność tagu `v*` z wersją w `package.json`, uruchamia testy i
-sprawdzanie typów, buduje instalator NSIS x64 i dodaje go do **szkicu wydania**. Pobierz i sprawdź
-instalator, a potem opublikuj szkic na GitHubie. Zachowaj razem wszystkie wygenerowane pliki `.exe`,
-`.blockmap` i `latest.yml`. Do użytkowników trafiają opublikowane wydania stabilne. Repozytorium wydań
+[Workflow Desktop release](.github/workflows/release.yml) sprawdza zgodność tagu `v*` z wersją w `package.json`,
+uruchamia testy i sprawdzanie typów, a potem wrzuca paczki dla Windowsa, macOS i Linuksa do jednego **szkicu wydania**.
+Pobierz i sprawdź paczki przed opublikowaniem szkicu. Zachowaj razem instalatory, metadane aktualizacji i pliki
+`.blockmap`. Aplikacja sprawdza opublikowane wydania stabilne. Repozytorium wydań
 musi być publiczne. Token publikowania pozostaje w GitHub Actions i nie trafia do aplikacji.
 
 Podpisywanie Windows Authenticode korzysta z sekretów repozytorium `WINDOWS_CSC_LINK` (adres lub PFX
@@ -277,10 +302,11 @@ i lokalnie zmienionego `build.publish`, żeby wydania testowe nie trafiały do u
 bez publikowania, a `npm run desktop:release:win` (oraz `:mac`, `:linux`) wysyła szkic przy użyciu `GH_TOKEN` i jest przeznaczone
 dla workflow wydań. Tryb developerski i testy jednostkowe nie zastępują testu dwóch instalatorów.
 
-Po zbudowaniu paczki `npm run test:desktop-updates` sprawdza spakowany proces główny, preload w sandboxie,
-kontrolę dostępu IPC, polskie przyciski, postęp pobierania, symulowany błąd zapisu z ponowieniem i zamknięcie
-aplikacji. Używa odizolowanych danych i symulowanego transportu aktualizacji; nie uruchamia instalatora.
-Workflow wydań również wykonuje ten test. Zrzut interfejsu zapisuje się w `release/update-smoke.png`.
+Po zbudowaniu paczki na Windowsie `npm run test:desktop-updates` sprawdza spakowany proces główny, preload
+w piaskownicy, przyciski aktualizacji, postęp pobierania, symulowany błąd zapisu z ponowieniem i zamknięcie
+aplikacji. Workflow wydań uruchamia test z izolowanym profilem i symulowanym transportem aktualizacji.
+Zrzut interfejsu zapisuje się w `release/update-smoke.png`. Na Linuksie, po `npm run build`, polecenie
+`npm run test:desktop-updates -- .` sprawdza lokalny build.
 
 Na Windows `npm run test:installer-lifecycle` buduje dodatkowo dwie małe aplikacje z osobnym identyfikatorem
 testowym i produkcyjnym skryptem uruchamiania NSIS. Sprawdza prawdziwą instalację, aktualizację przez

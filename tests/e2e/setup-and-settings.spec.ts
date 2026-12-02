@@ -1,6 +1,33 @@
 import { test, expect } from './support/fixtures.ts'
 import { learningState, state } from './support/data.ts'
 
+test('offers another read after a state load failure without entering first-run setup', async ({ page, app }) => {
+  const saved = learningState()
+  saved.stats.xp = 83
+  await app.seed(saved)
+  let writes = 0
+  let failRead = true
+  await page.route('**/api/state', (route) => {
+    const method = route.request().method()
+    if (method === 'PUT') writes++
+    return method === 'GET' && failRead
+      ? route.fulfill({ status: 503, json: { error: "Couldn't load saved state" } })
+      : route.continue()
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toHaveText("Couldn't load saved state")
+  await expect(page.getByRole('heading', { name: 'Welcome to Thinkling!' })).toHaveCount(0)
+  expect(writes).toBe(0)
+  expect((await app.saved()).stats.xp).toBe(83)
+
+  failRead = false
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page).toHaveURL(/\/path$/)
+  await expect(page.getByRole('button', { name: /Returning values, current/ })).toBeVisible()
+  expect((await app.saved()).stats.xp).toBe(83)
+})
+
 test('first run completes the wizard without installing optional tools', async ({ page, app }) => {
   const saved = state()
   saved.settings.setupDone = false
@@ -17,6 +44,14 @@ test('first run completes the wizard without installing optional tools', async (
   await page.getByRole('button', { name: 'Not now', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Dictation', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.route('**/api/state', (route) => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 503, json: { error: 'Save unavailable' } })
+    : route.continue())
+  await page.getByRole('button', { name: 'Continue to learning' }).click()
+  await expect(page.getByRole('alert')).toHaveText("Couldn't save the file.")
+  expect((await app.saved()).settings.setupDone).toBe(false)
+
+  await page.unroute('**/api/state')
   await page.getByRole('button', { name: 'Continue to learning' }).click()
   await expect(page).toHaveURL(/\/start$/)
   expect((await app.saved()).settings.setupDone).toBe(true)

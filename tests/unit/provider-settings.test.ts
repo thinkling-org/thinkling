@@ -34,6 +34,26 @@ describe('AI provider settings', () => {
     expect(app.saveNow).toHaveBeenCalledTimes(1)
   })
 
+  it('restores the selected provider and its preferences when the save fails', async () => {
+    const settings = setup()
+    app.settings.model = 'sonnet'
+    app.settings.effort = 'high'
+    app.settings.prefs = { codex: { model: 'codex-model', effort: 'low' } }
+    vi.mocked(app.saveNow).mockRejectedValueOnce(new Error('Save failed'))
+
+    await settings.chooseProvider('codex')
+
+    expect(settings.providerSaveFailed.value).toBe(true)
+    expect(app.settings).toMatchObject({
+      provider: 'claude', model: 'sonnet', effort: 'high', prefs: { codex: { model: 'codex-model', effort: 'low' } },
+    })
+    expect(app.refreshStatus).not.toHaveBeenCalled()
+
+    await settings.chooseProvider('codex')
+    expect(settings.providerSaveFailed.value).toBe(false)
+    expect(app.settings.provider).toBe('codex')
+  })
+
   it('tests saved settings and reports elapsed time', async () => {
     const settings = setup()
     vi.mocked(ai).mockImplementation(async () => { vi.setSystemTime(Date.now() + 1500); return { message: 'Connected' } as any })
