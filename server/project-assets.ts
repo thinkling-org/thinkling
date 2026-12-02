@@ -24,6 +24,7 @@ export async function readProjectAssets(archive: NodeJS.ReadableStream, director
     },
   })
   extract.on('entry', (header, stream, next) => {
+    stream.on('error', (error) => extract.destroy(error))
     const prefix = directory + '/'
     const name = header.name.replace(/^\.\//, '')
     const file = name.startsWith(prefix) ? name.slice(prefix.length) : ''

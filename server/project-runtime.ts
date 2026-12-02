@@ -74,6 +74,7 @@ export async function readProjectStarter(archive: NodeJS.ReadableStream): Promis
     },
   })
   extract.on('entry', (header, stream, next) => {
+    stream.on('error', (error) => extract.destroy(error))
     const name = header.name.replace(/^\.\//, '')
     const path = name.startsWith(prefix) ? name.slice(prefix.length) : ''
     const key = path.toLowerCase()
