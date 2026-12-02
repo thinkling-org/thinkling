@@ -1,11 +1,12 @@
 import express from 'express'
 import { strToU8, zipSync } from 'fflate'
+import fs from 'node:fs'
 import { cp, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lessonTask, planTask } from '../../server/prompts.ts'
 import {
   availableBlockSpecs, installPlugin, loadPlugins, registerPlugins, removePlugin, satisfies, setPluginEnabled, strictSchema,
@@ -168,6 +169,29 @@ describe('installing, disabling and removing plugins', () => {
     await installExample('number-line')
     installPlugin(await archive(EXAMPLE, { change: { 'manifest.json': await exampleManifest({ version: '2.0.0' }) } }), plugins)
     expect(loadPlugins(plugins).plugins.map((p) => `${p.folder}@${p.version}`)).toEqual(['examples.number-line@2.0.0'])
+  })
+
+  it('restores both the existing plugin and the occupied target when publishing fails', async () => {
+    await installExample('number-line')
+    const target = join(plugins, 'examples.number-line')
+    await mkdir(target)
+    await writeFile(join(target, 'notes.txt'), 'Keep the previous files')
+    const update = await archive(EXAMPLE, { change: { 'manifest.json': await exampleManifest({ version: '2.0.0' }) } })
+    const rename = fs.renameSync
+    const renameAttempt = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(from).includes(`${sep}.staging-`) && to === target) throw new Error('Cannot publish the update')
+      return rename(from, to)
+    })
+
+    try {
+      expect(() => installPlugin(update, plugins)).toThrow('Cannot publish the update')
+    } finally {
+      renameAttempt.mockRestore()
+    }
+
+    expect(loadPlugins(plugins).plugins).toMatchObject([{ folder: 'number-line', version: '1.1.0' }])
+    expect(await readFile(join(target, 'notes.txt'), 'utf8')).toBe('Keep the previous files')
+    expect((await readdir(plugins)).sort()).toEqual(['examples.number-line', 'number-line'])
   })
 
   it('rejects unsafe or invalid archives and keeps the installed version working', async () => {

@@ -252,7 +252,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-test('replaying a completed lesson awards only the review bonus and keeps the deck', async ({ page, app }) => {
+test('replaying a completed lesson adds the replay bonus to exercise XP and keeps the deck', async ({ page, app }) => {
   const saved = assessmentState([assessment.exercises[0]])
   saved.plan!.modules[0].lessons[0].status = 'done'
   saved.plan!.modules[0].lessons[1].status = 'current'
@@ -267,6 +267,7 @@ test('replaying a completed lesson awards only the review bonus and keeps the de
   await page.getByRole('button', { name: 'Check', exact: true }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Lesson complete!' })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: /^15$/ })).toBeVisible()
   await expect.poll(async () => (await app.saved()).stats.xp).toBe(115)
   expect((await app.saved()).flashcards.map((card) => card.id)).toEqual(['existing'])
 })

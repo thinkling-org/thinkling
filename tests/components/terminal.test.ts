@@ -68,6 +68,17 @@ describe('sandbox terminal connection', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
+  it('delivers an IDE command when the connection opens', () => {
+    const wrapper = mount(Terminal, { props: { wsId: 'lesson' } })
+    const socket = Socket.instances[0]
+    wrapper.vm.run('pytest')
+    expect(socket.send).not.toHaveBeenCalled()
+
+    socket.connect()
+
+    expect(socket.send).toHaveBeenLastCalledWith('{"t":"i","d":"pytest\\r"}')
+  })
+
   it('refits and focuses the terminal when a hidden panel becomes active', async () => {
     const wrapper = mount(Terminal, { props: { wsId: 'lesson', active: false } })
     Socket.instances[0].connect()

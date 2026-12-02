@@ -20,7 +20,6 @@ beforeEach(() => {
   pinia = createPinia(); setActivePinia(pinia); scope = effectScope(); app = useApp()
   vi.spyOn(app, 'ensureLesson').mockImplementation(async (id) => { app.lessons[id] = structuredClone(lesson); return app.lessons[id] })
   vi.spyOn(app, 'regenerateLesson').mockImplementation(async (id) => { app.lessons[id] = structuredClone(lesson); return app.lessons[id] })
-  vi.spyOn(app, 'completeLesson').mockReturnValue(20)
   vi.spyOn(app, 'addTime')
 })
 afterEach(() => { scope.stop(); disposePinia(pinia); vi.restoreAllMocks(); vi.clearAllTimers(); vi.useRealTimers() })
@@ -65,12 +64,18 @@ describe('lesson session lifecycle', () => {
     expect(reset).toHaveBeenCalledWith(exercises)
   })
 
-  it('records completion, bonus XP and elapsed time only once', () => {
+  it('shows the XP returned by completion and records elapsed time only once', () => {
+    const completeLesson = vi.spyOn(app, 'completeLesson').mockReturnValue({
+      isFirstCompletion: true,
+      exerciseXp: 10,
+      completionBonusXp: 20,
+      totalXp: 30,
+    })
     const session = setup()
     vi.setSystemTime(Date.now() + 65_000)
     const mastery = { independent: 1, assisted: 0, total: 1 }
     session.finish(10, 100, mastery)
-    expect(app.completeLesson).toHaveBeenCalledWith('lesson', { xp: 10 })
+    expect(completeLesson).toHaveBeenCalledExactlyOnceWith('lesson', 10)
     expect(session.summary.value).toEqual({ accuracy: 100, xp: 30, elapsed: '1:05', mastery })
     expect(session.phase.value).toBe('summary')
     session.commitTime()

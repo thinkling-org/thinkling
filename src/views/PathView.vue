@@ -3,6 +3,7 @@ import { t } from '../lib/i18n.ts'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.ts'
+import { FIRST_COMPLETION_BONUS_XP, REPLAY_BONUS_XP } from '../lib/lesson-completion.ts'
 import { LESSON_KINDS } from '../lib/lesson-kinds.ts'
 import { sandboxEnvironment } from '../lib/plan-domains.ts'
 import { sandboxPractice } from '../lib/sandbox-starters.ts'
@@ -86,8 +87,12 @@ onMounted(async () => {
                 <span class="pop-k">{{ t(LESSON_KINDS[l.kind]?.label || 'Lesson') }}</span>
                 <strong>{{ l.title }}</strong>
                 <span class="pop-f">{{ l.focus }}</span>
-                <UiButton v-if="l.status === 'current'" block style="color: var(--color-on-accent)" @click="start(l)">{{ t('Start +20 XP') }}</UiButton>
-                <UiButton v-else-if="l.status === 'done'" block @click="start(l)">{{ t('Review +5 XP') }}</UiButton>
+                <UiButton v-if="l.status === 'current'" block style="color: var(--color-on-accent)" @click="start(l)">
+                  {{ t('Start +{0} XP', [FIRST_COMPLETION_BONUS_XP]) }}
+                </UiButton>
+                <UiButton v-else-if="l.status === 'done'" block @click="start(l)">
+                  {{ t('Review +{0} XP', [REPLAY_BONUS_XP]) }}
+                </UiButton>
                 <span v-else class="pop-lock"><Icon name="lock" :size="16" />{{ t('Complete earlier lessons') }}</span>
               </div>
             </div>

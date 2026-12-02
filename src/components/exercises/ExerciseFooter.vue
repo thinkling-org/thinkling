@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { t } from '../../lib/i18n.ts'
 import { projectT } from '../../lib/project-i18n.ts'
-import { usesProjectPreview } from '../../lib/project-exercise.ts'
-import { isProjectEnvironment } from '../../lib/project-recipe.ts'
-import { computed } from 'vue'
+import { usesProjectChecks, usesProjectPreview } from '../../lib/project-exercise.ts'
+import { computed, type PropType } from 'vue'
+import type { Exercise } from '../../domain.ts'
 import { firstSentence } from '../../lib/markdown.ts'
 import Icon from '../Icon.vue'
 import LessonFooter from '../LessonFooter.vue'
@@ -12,7 +12,7 @@ import ExerciseMoreActions from './ExerciseMoreActions.vue'
 import { UiButton, type ButtonVariant } from '../ui/index.ts'
 
 const props = defineProps({
-  exercise: { type: Object, required: true },
+  exercise: { type: Object as PropType<Exercise>, required: true },
   result: { type: Object, default: null },
   providerName: { type: String, required: true },
   busy: Boolean,
@@ -38,7 +38,7 @@ const learnAction = computed(() => {
 const checkLabel = computed(() => {
   const { exercise, providerName } = props
   if (usesProjectPreview(exercise.runtime)) return projectT('Check in Chromium')
-  if (isProjectEnvironment(exercise.environment) && exercise.testsStatus === 'verified') return t('Run tests')
+  if (usesProjectChecks(exercise)) return t('Run tests')
   if (isPractice.value) return t('Check practice answer')
   return isCode.value ? t('Check with {0}', [providerName]) : t('Check')
 })

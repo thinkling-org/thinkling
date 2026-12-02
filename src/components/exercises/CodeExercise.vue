@@ -51,6 +51,9 @@ const sandbox = useTemplateRef('sandbox')
 watch(() => props.exercise.id, () => { lastRun.value = null })
 
 defineExpose({
+  get ready() {
+    return !sandboxMode.value || sandbox.value?.ready === true
+  },
   get runnable() {
     return sandboxMode.value || RUNNABLE.includes(language.value)
   },

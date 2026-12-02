@@ -160,7 +160,7 @@ Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Express :3141  ──s
   temporary directory. The output is structured and validated against a JSON schema.
 - The CLI process runs without `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` in its environment, so it always uses your
   subscription login.
-- Prompts and schemas live in [server/prompts.ts](server/prompts.ts), and CLI execution in [server/providers.ts](server/providers.ts).
+- Plan and lesson prompts live in [server/learning-prompts.ts](server/learning-prompts.ts). Assessment, repair and tutor prompts live in [server/prompts.ts](server/prompts.ts). CLI execution lives in [server/providers.ts](server/providers.ts).
 - JS/TS task tests run in the browser ([src/lib/runner.worker.ts](src/lib/runner.worker.ts)) with `test`, `expect`,
   `mockFn` and `sleep`. TypeScript is transpiled by Monaco's TS worker. Solutions in other languages are graded by the
   model alone, without running the code (unless Docker is available, see below).
@@ -200,6 +200,8 @@ other origins. Don't expose it to a network (for example with `HOST=0.0.0.0`): a
 terminal in the sandbox and can change which binary the app runs.
 
 ## Development
+
+The [architecture overview](docs/architecture/overview.md) maps the main flows, their tests and saved-data compatibility.
 
 Run `npm run typecheck` to check the Vue, server and Electron TypeScript sources. The production build emits the
 renderer to `dist/` and the Node and Electron entry points to `dist-node/`.

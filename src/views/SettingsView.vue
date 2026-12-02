@@ -19,7 +19,7 @@ import { UiButton, UiCard, UiChoiceGroup, UiInput, UiSpinner, UiTag } from '../c
 const app = useApp()
 const router = useRouter()
 
-const { chooseProvider, testConnection, testing, testResult } = useProviderSettings()
+const { chooseProvider, savingProvider, providerSaveFailed, testConnection, testing, testResult } = useProviderSettings()
 const provider = computed(() => getAiProvider(app.settings.provider))
 const {
   status: setupStatus, loading: checkingSetup, startError: setupError, recheck: recheckSetup, startJob, job,
@@ -67,6 +67,7 @@ function resetAll() {
             :key="p.id"
             class="card prov"
             :class="{ on: app.settings.provider === p.id }"
+            :disabled="savingProvider"
             :aria-pressed="app.settings.provider === p.id"
             @click="chooseProvider(p.id)"
           >
@@ -81,6 +82,7 @@ function resetAll() {
             <code v-if="app.status?.providers?.[p.id]?.path" class="pp" :title="app.status.providers[p.id].path">{{ app.status.providers[p.id].path }}</code>
           </button>
         </div>
+        <p v-if="providerSaveFailed" class="warn" role="alert">{{ t('Couldn\'t save the file.') }}</p>
       </section>
 
       <section class="sec">

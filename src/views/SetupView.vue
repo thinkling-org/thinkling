@@ -22,7 +22,7 @@ const router = useRouter()
 const route = useRoute()
 
 const { status, loading, startError, anyRunning, recheck, startJob, job, running } = useSetupJobs()
-const { chooseProvider, testConnection, testing, testResult } = useProviderSettings()
+const { chooseProvider, savingProvider, providerSaveFailed, testConnection, testing, testResult } = useProviderSettings()
 const step = shallowRef(Math.max(0, SETUP_STEPS.findIndex((item) => item.id === route.query.step)))
 const current = computed(() => SETUP_STEPS[step.value].id)
 const docker = computed(() => status.value?.docker)
@@ -30,6 +30,8 @@ const providers = computed(() => status.value?.providers || {})
 const providerName = computed(() => getAiProvider(app.settings.provider).name)
 const activeProvider = computed(() => providers.value[app.settings.provider])
 const providerReady = computed(() => !!activeProvider.value?.available && activeProvider.value?.auth?.loggedIn !== false)
+const finishing = shallowRef(false)
+const finishFailed = shallowRef(false)
 const dockerNeedsAction = computed(() => !docker.value?.running && DOCKER_SETUP_JOBS.some((kind) => job(kind)?.status === 'action-required'))
 const visibleDockerJobs = computed(() => DOCKER_SETUP_JOBS.map((kind) => job(kind))
   .filter((item) => item && (!docker.value?.running || item.status !== 'action-required')))
@@ -41,8 +43,20 @@ function back() {
   if (step.value > 0) step.value--
 }
 async function finish() {
+  if (finishing.value) return
+  finishing.value = true
+  finishFailed.value = false
+  const setupWasComplete = app.settings.setupDone
   app.settings.setupDone = true
-  await app.saveNow()
+  try {
+    await app.saveNow()
+  } catch {
+    app.settings.setupDone = setupWasComplete
+    finishFailed.value = true
+    return
+  } finally {
+    finishing.value = false
+  }
   await app.refreshStatus()
   router.push(app.plan ? '/path' : '/start')
 }
@@ -88,7 +102,13 @@ const summary = computed(() => {
         </nav>
 
         <div v-if="!status && current !== 'welcome'" class="card box center">
-          <UiSpinner /> {{ t('Checking what\'s installed…') }}
+          <template v-if="startError">
+            <p role="alert">{{ startError }}</p>
+            <UiButton size="sm" @click="recheck">{{ t('Try again') }}</UiButton>
+          </template>
+          <template v-else>
+            <UiSpinner /> {{ t('Checking what\'s installed…') }}
+          </template>
         </div>
 
         <!-- Welcome -->
@@ -115,6 +135,7 @@ const summary = computed(() => {
               class="card prov"
               :class="{ on: app.settings.provider === provider.id }"
               :aria-pressed="app.settings.provider === provider.id"
+              :disabled="savingProvider"
               @click="chooseProvider(provider.id)"
             >
               <div class="ph">
@@ -127,6 +148,7 @@ const summary = computed(() => {
               <code v-if="providers[provider.id]?.version" class="pv">{{ providers[provider.id].version }}</code>
             </button>
           </div>
+          <p v-if="providerSaveFailed" role="alert">{{ t('Couldn\'t save the file.') }}</p>
 
           <div v-if="activeProvider && !activeProvider.available" class="hint">
             <strong>{{ t('Install {0}', [providerName]) }}</strong> {{ t('in a terminal, then click “Check again”:') }}
@@ -226,9 +248,10 @@ const summary = computed(() => {
           </ul>
           <div v-if="anyRunning" class="hint">{{ t('Installation is still running in the background. You can start learning now and use the feature once it finishes.') }}</div>
           <div v-if="!providerReady" class="hint warn">{{ t('Thinkling needs a working AI provider to create a plan or lessons. Return to “AI provider”.') }}</div>
+          <p v-if="finishFailed" class="tr bad" role="alert">{{ t('Couldn\'t save the file.') }}</p>
         </section>
 
-        <p v-if="startError" class="tr bad">{{ startError }}</p>
+        <p v-if="status && startError" class="tr bad" role="alert">{{ startError }}</p>
 
         <footer v-if="status && current !== 'welcome'" class="nav">
           <UiButton v-if="step > 0" @click="back"><Icon name="arrow-left" :size="18" /> {{ t('Back') }}</UiButton>
@@ -236,7 +259,7 @@ const summary = computed(() => {
           <UiButton v-if="current !== 'done'" variant="primary" @click="next">
             {{ current === 'docker' && !docker.running ? t('Not now') : t('Continue') }} <Icon name="arrow-right" :size="18" />
           </UiButton>
-          <UiButton v-else variant="green" size="lg" :disabled="!providerReady" @click="finish">{{ t('Continue to learning') }}</UiButton>
+          <UiButton v-else variant="green" size="lg" :disabled="!providerReady || finishing" @click="finish">{{ t('Continue to learning') }}</UiButton>
         </footer>
       </div>
     </main>

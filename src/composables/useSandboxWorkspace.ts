@@ -18,11 +18,14 @@ interface OpenFile {
   dirty: boolean
 }
 
+const closingWorkspaces = new Map<string, Promise<void>>()
+
 export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
   const phase = shallowRef<'opening' | 'ready' | 'error'>('opening')
   const progress = shallowRef('')
   const error = shallowRef('')
-  const saveError = shallowRef('')
+  const saveErrors = reactive(new Map<string, string>())
+  const saveError = computed(() => saveErrors.values().next().value ?? '')
   const environment = shallowRef(props.envLabel)
   const scriptCommand = shallowRef('')
   const tree = shallowRef<WorkspaceEntry[]>([])
@@ -33,6 +36,7 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
   const writes = new Map<string, Promise<void>>()
   let polling: ReturnType<typeof setInterval> | undefined
   let generation = 0
+  let fileSelection = 0
   let disposed = false
 
   const activeFile = computed(() => files[active.value])
@@ -46,6 +50,8 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
     progress.value = t('Starting the container…')
 
     try {
+      const closing = closingWorkspaces.get(props.wsId)
+      if (closing) await closing
       if (reset) {
         for (const path of saveTimers.keys()) cancelSave(path)
         await Promise.allSettled(writes.values())
@@ -63,7 +69,7 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
         for (const path of Object.keys(files)) delete files[path]
         tabs.value = []
         active.value = ''
-        saveError.value = ''
+        saveErrors.clear()
       }
       environment.value = data.env
       scriptCommand.value = data.scriptCommand ?? ''
@@ -84,17 +90,19 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
 
   async function openFile(path: string) {
     const current = generation
+    const selection = ++fileSelection
     if (!files[path]) {
       const file = await sandbox.read(props.wsId, path)
       if (disposed || current !== generation) return
       files[path] ??= { content: file.content, mtime: file.mtime, dirty: false }
     }
+    if (selection !== fileSelection) return
     if (!tabs.value.includes(path)) tabs.value = [...tabs.value, path]
     active.value = path
   }
 
   function closeTab(path: string) {
-    if (files[path]?.dirty) save(path).catch(reportSaveError)
+    if (files[path]?.dirty) saveInBackground(path)
     tabs.value = tabs.value.filter((tab) => tab !== path)
     if (active.value === path) active.value = tabs.value.at(-1) || ''
   }
@@ -110,11 +118,11 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
     file.content = value
     file.dirty = true
     cancelSave(path)
-    saveTimers.set(path, setTimeout(() => save(path).catch(reportSaveError), 500))
+    saveTimers.set(path, setTimeout(() => saveInBackground(path), 500))
   }
 
-  function reportSaveError(err: Error) {
-    saveError.value = err.message
+  function saveInBackground(path: string) {
+    void save(path).catch(() => {})
   }
 
   async function save(path: string, current = generation): Promise<void> {
@@ -133,23 +141,19 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
       if (files[path] !== file) return
       file.mtime = result.mtime
       if (file.content === content) file.dirty = false
-      saveError.value = ''
+      saveErrors.delete(path)
+    }).catch((failure: unknown) => {
+      saveErrors.set(path, failure instanceof Error ? failure.message : String(failure))
+      throw failure
     }).finally(() => writes.delete(path))
     writes.set(path, write)
     await write
   }
 
   async function flush() {
-    await Promise.all(Object.keys(files).map((path) => save(path)))
-  }
-
-  async function execute(command: string, options: Parameters<typeof sandbox.run>[2]) {
-    try {
-      await flush()
-      return await sandbox.run(props.wsId, command, options)
-    } finally {
-      void refresh()
-    }
+    const saves = await Promise.allSettled(Object.keys(files).map((path) => save(path)))
+    const failed = saves.find((result) => result.status === 'rejected')
+    if (failed) throw failed.reason
   }
 
   async function refresh() {
@@ -201,11 +205,17 @@ export function useSandboxWorkspace(props: Readonly<WorkspaceOptions>) {
   onBeforeUnmount(() => {
     disposed = true
     clearInterval(polling)
-    if (phase.value !== 'opening') flush().catch(reportSaveError)
+    if (phase.value === 'opening') return
+
+    const workspaceId = props.wsId
+    const closing = flush().catch(() => {}).finally(() => {
+      if (closingWorkspaces.get(workspaceId) === closing) closingWorkspaces.delete(workspaceId)
+    })
+    closingWorkspaces.set(workspaceId, closing)
   })
 
   return {
     phase, progress, error, saveError, environment, scriptCommand, tree, tabs, active, files, activeFile,
-    isTest, open, openFile, closeTab, edit, save, flush, execute, refresh, createFile, userFiles,
+    isTest, open, openFile, closeTab, edit, save, saveInBackground, flush, refresh, createFile, userFiles,
   }
 }

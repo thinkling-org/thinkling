@@ -159,7 +159,7 @@ Vue 3 (Vite, Pinia, Monaco)  ──fetch NDJSON──▶  Express :3141  ──s
 - Każde zapytanie to osobny proces CLI z wyłączonymi narzędziami (`--tools ""`), bez zapisywania sesji,
   uruchamiany w katalogu tymczasowym. Wynik ma ustrukturyzowaną postać i jest walidowany schematem JSON.
 - Proces CLI dostaje środowisko bez `ANTHROPIC_API_KEY` i `OPENAI_API_KEY`, więc zawsze korzysta z logowania subskrypcją.
-- Prompty i schematy są w [server/prompts.ts](server/prompts.ts), a uruchamianie CLI w [server/providers.ts](server/providers.ts).
+- Prompty planów i lekcji są w [server/learning-prompts.ts](server/learning-prompts.ts). Prompty oceniania, naprawy testów i pomocy są w [server/prompts.ts](server/prompts.ts). Za uruchamianie CLI odpowiada [server/providers.ts](server/providers.ts).
 - Testy zadań JS/TS działają w przeglądarce ([src/lib/runner.worker.ts](src/lib/runner.worker.ts)): `test`, `expect`, `mockFn`, `sleep`.
   TypeScript jest transpilowany przez worker TS z Monaco. Rozwiązania w innych językach ocenia sam model, bez uruchamiania kodu.
 

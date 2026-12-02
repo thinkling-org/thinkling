@@ -1,7 +1,12 @@
 import { test, expect } from './support/fixtures.ts'
-import { learningState } from './support/data.ts'
+import { learningState, responses } from './support/data.ts'
 
-test('creates, revises and persists a plan through the real AI API', async ({ page, app }) => {
+test('creates and revises a language plan, then opens a generated runnable lesson', async ({ page, app }) => {
+  const project = { toolchain: 'none', initializer: '', version: '', options: [], buildScript: '', outputDirectory: '' }
+  await app.ai({
+    plan: { data: { ...responses.plan.data, project } },
+    refinePlan: { data: { ...responses.refinePlan.data, project } },
+  })
   await page.goto('/start')
   const next = page.getByRole('button', { name: 'Continue', exact: true })
   const generate = page.getByRole('button', { name: 'Generate plan' })
@@ -23,9 +28,19 @@ test('creates, revises and persists a plan through the real AI API', async ({ pa
   await expect(page).toHaveURL(/\/path$/)
   await expect.poll(async () => (await app.saved()).plan?.title).toBe('Revised JavaScript foundations')
   await page.reload()
-  await expect(page.getByRole('button', { name: /Returning values, current/ })).toBeVisible()
+  await page.getByRole('button', { name: /Returning values, current/ }).click()
+  await page.getByRole('button', { name: 'Start +20 XP' }).click()
+  await page.getByRole('button', { name: 'Start learning' }).click()
+  await expect(page.getByRole('button', { name: 'Got it' })).toBeVisible()
+
+  await expect.poll(async () => {
+    const saved = await app.saved()
+    const id = saved.plan!.modules[0].lessons[0].id
+    return saved.lessons[id]?.exercises.find((exercise) => exercise.stage === 'check' && exercise.type === 'code')
+  }).toMatchObject({ runtime: 'browser', fileName: 'double.js', testsStatus: 'verified' })
+  expect((await app.saved()).plan?.project).toBeNull()
   expect((await app.saved()).profile?.minutesPerDay).toBe(15)
-  expect((await app.calls()).map((call) => call.task)).toEqual(expect.arrayContaining(['understand', 'plan', 'refinePlan']))
+  expect((await app.calls()).map((call) => call.task)).toEqual(expect.arrayContaining(['understand', 'plan', 'refinePlan', 'lesson']))
 })
 
 test('plan generation failure shows an error and retries successfully', async ({ page, app }) => {

@@ -3,8 +3,6 @@ import { isProjectEnvironment, projectSourcePath } from './project-recipe.ts'
 import { validBrowserChecks } from './project-checks.ts'
 import { mergeFiles } from './workspace-files.ts'
 
-export const PROJECT_LESSON_CARDS = { min: 4, max: 7, minPractice: 2 }
-
 export function usesProjectPreview(runtime?: Runtime) {
   return runtime === 'project'
 }
@@ -16,6 +14,14 @@ export function usesSandbox(runtime?: Runtime) {
 export function isProjectExercise(exercise: Exercise | undefined) {
   return exercise?.type === 'code'
     && (usesProjectPreview(exercise.runtime) || isProjectEnvironment(exercise.environment))
+}
+
+/** Use Chromium checks for previews and verified local tests for container projects. */
+export function usesProjectChecks(exercise: Exercise) {
+  if (usesProjectPreview(exercise.runtime)) return true
+  return exercise.runtime === 'docker'
+    && isProjectEnvironment(exercise.environment)
+    && exercise.testsStatus === 'verified'
 }
 
 function sourceFiles(files: unknown, limit = 16): files is WorkspaceFile[] {

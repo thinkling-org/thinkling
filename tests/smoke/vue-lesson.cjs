@@ -16,9 +16,11 @@ const cli = path.join(dataRoot, 'node_modules/@anthropic-ai/claude-code/cli.js')
 const responses = path.join(dataRoot, 'responses.json')
 const calls = path.join(dataRoot, 'calls.jsonl')
 const state = path.join(data, 'db.json')
+const reopenLegacyDraft = process.env.THINKLING_SMOKE_LEGACY === '1'
 fs.mkdirSync(data)
 fs.mkdirSync(path.dirname(cli), { recursive: true })
 fs.writeFileSync(shim, '')
+fs.writeFileSync(calls, '')
 fs.copyFileSync(path.join(root, 'tests/e2e/support/fake-cli.cjs'), cli)
 fs.writeFileSync(state, JSON.stringify({
   settings: { setupDone: true, locale: 'en', sound: false, claudeBin: shim },
@@ -93,6 +95,53 @@ fs.writeFileSync(responses, JSON.stringify({
   } },
 }))
 
+const legacyLessonId = 'legacy-vue-lesson'
+const legacyWorkspaceId = 'legacy-vue-exercise'
+const savedDraft = solution.replace('Add one', 'Edit from the saved draft')
+
+function seedLegacyDraft() {
+  const existing = JSON.parse(fs.readFileSync(state, 'utf8'))
+  fs.writeFileSync(state, JSON.stringify({
+    ...existing,
+    profile: { description: 'Learn Vue components', minutesPerDay: 20, style: 'code' },
+    plan: {
+      title: 'Vue in Practice', summary: 'Build Vue components.', goal: 'Build real Vue apps.',
+      level: 'Junior', levelSummary: '', language: 'javascript', framework: 'vue', createdAt: 123,
+      durationWeeks: 1, weakSpots: [], modules: [{
+        id: 'm0', title: 'Vue components', week: 1, description: 'Build and connect components.',
+        lessons: [{ id: legacyLessonId, title: 'Saved reactive labels', kind: 'code', focus: 'Render state.', status: 'current' }],
+      }],
+    },
+    lessons: { [legacyLessonId]: {
+      intro: { outcomes: ['Update Vue state'], relevance: 'Connect a button and a component', focus: 'Watch who owns the state' },
+      exercises: [
+        { id: 'legacy-example', type: 'learn', stage: 'learn', title: 'A reactive value', prompt: 'Vue renders refs.' },
+        { ...exercise, id: legacyWorkspaceId, runtime: 'vue', testsStatus: 'verified' },
+      ],
+      flashcards: [], runtime: 'vue', format: 4, generatedAt: 1,
+    } },
+  }))
+
+  const workspaces = path.join(data, 'workspaces')
+  const workspace = path.join(workspaces, legacyWorkspaceId)
+  const files = {
+    'package.json': '{"type":"module"}',
+    'vite.config.mjs': "import vue from '@vitejs/plugin-vue'; export default { plugins: [vue()] }",
+    'index.html': '<div id="app"></div><script type="module" src="/src/main.js"></script>',
+    'src/main.js': "import { createApp } from 'vue'; import App from './App.vue'; createApp(App).mount('#app')",
+    'src/App.vue': savedDraft,
+    'src/components/TotalLabel.vue': label,
+  }
+  for (const [relative, content] of Object.entries(files)) {
+    const file = path.join(workspace, relative)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+  }
+  fs.writeFileSync(path.join(workspaces, `${legacyWorkspaceId}.json`), JSON.stringify({ lang: 'vue-preview', updatedAt: 1 }))
+}
+
+if (reopenLegacyDraft) seedLegacyDraft()
+
 async function waitFor(get, description, timeout = 12_000) {
   const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
@@ -115,6 +164,27 @@ app.whenReady().then(async () => {
   const exists = (selector) => ui(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)
   const click = (selector) => ui(`document.querySelector(${JSON.stringify(selector)}).click()`)
   const saved = () => JSON.parse(fs.readFileSync(state, 'utf8'))
+
+  if (reopenLegacyDraft) {
+    await waitFor(() => exists('button[aria-label*="Saved reactive labels"]'), 'saved legacy lesson')
+    await click('button[aria-label*="Saved reactive labels"]')
+    await clickText('Start +20 XP')
+    await clickText('Start learning', 180_000)
+    await clickText('Open editor')
+    const address = await waitFor(() => ui('document.querySelector(".project-preview .address")?.textContent?.startsWith("http://") && document.querySelector(".project-preview .address").textContent'), 'preview address')
+    const preview = await waitFor(() => webContents.getAllWebContents().find((contents) => contents.getURL() === address), 'legacy project preview', 60_000)
+    await waitFor(() => preview.executeJavaScript('document.querySelector("[data-add]")?.textContent === "Edit from the saved draft"'), 'edited draft displayed', 60_000)
+    await clickText('Check in Chromium')
+    await waitFor(() => ui('document.body.textContent.includes("This part works")'), 'legacy draft passes checks', 60_000)
+    const migrated = await ui('fetch("/api/state").then(response => response.json())')
+    assert.equal(migrated.lessons[legacyLessonId].runtime, 'project')
+    assert.equal(migrated.lessons[legacyLessonId].exercises[1].id, legacyWorkspaceId)
+    assert.equal(fs.readFileSync(path.join(data, 'workspaces', legacyWorkspaceId, 'src/App.vue'), 'utf8'), savedDraft)
+    assert.equal(fs.readFileSync(calls, 'utf8'), '')
+    console.log('Migrated Vue lesson reopened its saved draft')
+    app.quit()
+    return
+  }
 
   await waitFor(() => exists('textarea'), 'study plan form')
   await ui(`(() => {

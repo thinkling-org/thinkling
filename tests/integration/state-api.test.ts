@@ -1,17 +1,20 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WebSocket } from 'ws'
 import type { startServer } from '../../server/app.ts'
 
-const { spawnCli, dockerResult, inspectImage, buildImage, followImageBuild } = vi.hoisted(() => ({
+const { spawnCli, dockerResult, inspectImage, buildImage, followImageBuild, inspectContainer, createContainer } = vi.hoisted(() => ({
   spawnCli: vi.fn(),
   dockerResult: vi.fn<() => { output: string; exitCode: number }>(),
   inspectImage: vi.fn(),
   buildImage: vi.fn(),
   followImageBuild: vi.fn(),
+  inspectContainer: vi.fn(),
+  createContainer: vi.fn(),
 }))
 
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -28,6 +31,7 @@ vi.mock('dockerode', () => ({
       followProgress: followImageBuild,
     }
     buildImage = buildImage
+    createContainer = createContainer
 
     getImage(image: string) {
       this.image = image
@@ -36,10 +40,8 @@ vi.mock('dockerode', () => ({
 
     getContainer() {
       return {
-        inspect: async () => ({
-          Config: { Image: this.image, Labels: { 'codenoms.hardened': '1' } },
-          State: { Running: true },
-        }),
+        inspect: () => inspectContainer(this.image),
+        remove: async () => {},
         exec: async () => {
           const { output, exitCode } = dockerResult()
           return {
@@ -69,6 +71,11 @@ beforeEach(async () => {
   inspectImage.mockReset().mockResolvedValue({})
   buildImage.mockReset()
   followImageBuild.mockReset()
+  inspectContainer.mockReset().mockImplementation(async (image: string) => ({
+    Config: { Image: image, Labels: { 'codenoms.hardened': '1' } },
+    State: { Running: true },
+  }))
+  createContainer.mockReset()
   dataDirectory = await mkdtemp(join(tmpdir(), 'codenoms-state-test-'))
   vi.stubEnv('THINKLING_DATA', dataDirectory)
 })
@@ -118,6 +125,25 @@ function saveState(origin: string, state: object) {
 }
 
 describe('state API', () => {
+  it.each(['{"stats":', 'null'])('keeps an unreadable saved file intact until a valid state is restored (%s)', async (unreadable) => {
+    const file = join(dataDirectory, 'db.json')
+    await writeFile(file, unreadable)
+    const origin = await runServer(['en'])
+
+    const deniedSave = await saveState(origin, { stats: { xp: 0 } })
+    expect(deniedSave.status).toBe(503)
+    expect(await deniedSave.json()).toEqual({ error: "Couldn't load saved state" })
+    expect((await fetch(`${origin}/api/state`)).status).toBe(503)
+    expect(await readFile(file, 'utf8')).toBe(unreadable)
+
+    await writeFile(file, JSON.stringify({ stats: { xp: 81 } }))
+    const loaded = await fetch(`${origin}/api/state`)
+    expect(loaded.status).toBe(200)
+    expect(await loaded.json()).toMatchObject({ stats: { xp: 81 }, settings: { locale: 'en' } })
+    expect((await saveState(origin, { stats: { xp: 90 } })).ok).toBe(true)
+    expect(JSON.parse(await readFile(file, 'utf8')).stats.xp).toBe(90)
+  })
+
   it('loads saved Vue workspaces through the shared project mode without changing their IDs', async () => {
     const starter = [{ path: 'src/App.vue', content: '<template><h1>Books</h1></template>' }]
     const oldState = {
@@ -339,6 +365,84 @@ describe('sandbox file creation API', () => {
       await rm(join(workspace, 'src', 'helper.txt'), { force: true })
       await rmdir(join(workspace, 'src'))
       await rmdir(workspace)
+    }
+  })
+})
+
+describe('sandbox workspace lifecycle', () => {
+  it('keeps the existing draft when Docker cannot replace the container during reset', async () => {
+    const origin = await runServer(['en'])
+    const { removeWorkspaceFiles } = await import('../../server/workspace-files.ts')
+    const wsId = 'reset-draft'
+    const open = async (content: string, reset = false) => {
+      const response = await fetch(`${origin}/api/sandbox/open`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wsId, language: 'python', files: [{ path: 'main.py', content }], reset }),
+      })
+      return (await response.text()).trim().split('\n').map((line) => JSON.parse(line)).at(-1)
+    }
+    const read = async () => (await fetch(`${origin}/api/sandbox/${wsId}/file?path=main.py`)).json()
+
+    try {
+      await expect(open('saved draft')).resolves.toMatchObject({ type: 'done' })
+      inspectContainer.mockRejectedValueOnce(new Error('Container removed'))
+      createContainer.mockRejectedValueOnce(new Error('Docker unavailable'))
+
+      await expect(open('starter code', true)).resolves.toMatchObject({ type: 'error', message: 'Docker unavailable' })
+      await expect(read()).resolves.toMatchObject({ content: 'saved draft' })
+
+      await expect(open('starter code', true)).resolves.toMatchObject({ type: 'done' })
+      await expect(read()).resolves.toMatchObject({ content: 'starter code' })
+    } finally {
+      removeWorkspaceFiles(wsId)
+    }
+  })
+
+  it('shares a pending container when the editor and terminal open the same workspace', async () => {
+    await runServer(['en'])
+    const { ensureContainer } = await import('../../server/sandbox.ts')
+    const { removeWorkspaceFiles } = await import('../../server/workspace-files.ts')
+    const wsId = 'shared-container'
+    const container = { start: vi.fn().mockResolvedValue(undefined) }
+    inspectContainer.mockRejectedValue(new Error('Container missing'))
+    createContainer.mockResolvedValue(container)
+
+    try {
+      const [editor, terminal] = await Promise.all([ensureContainer(wsId, 'python'), ensureContainer(wsId, 'python')])
+      expect(editor).toBe(terminal)
+      expect(createContainer).toHaveBeenCalledTimes(1)
+      expect(container.start).toHaveBeenCalledTimes(1)
+    } finally {
+      removeWorkspaceFiles(wsId)
+    }
+  })
+
+  it('forwards terminal input received while Docker is still opening the shell', async () => {
+    await runServer(['en'])
+    const { attachShell, seedWorkspace } = await import('../../server/sandbox.ts')
+    const { removeWorkspaceFiles } = await import('../../server/workspace-files.ts')
+    const wsId = 'starting-shell'
+    const stream = new PassThrough()
+    const write = vi.spyOn(stream, 'write')
+    const socket = Object.assign(new EventEmitter(), { readyState: 1, send: vi.fn(), close: vi.fn() })
+    inspectContainer.mockRejectedValue(new Error('Container missing'))
+    createContainer.mockResolvedValue({
+      start: async () => {},
+      exec: async () => ({ start: async () => stream }),
+    })
+
+    try {
+      seedWorkspace(wsId, [], { lang: 'python' })
+      const attaching = attachShell(wsId, socket as unknown as WebSocket)
+      socket.emit('message', Buffer.from(JSON.stringify({ t: 'i', d: 'pytest\r' })))
+      expect(write).not.toHaveBeenCalled()
+
+      await attaching
+
+      expect(write).toHaveBeenCalledWith('pytest\r')
+    } finally {
+      socket.emit('close')
+      removeWorkspaceFiles(wsId)
     }
   })
 })

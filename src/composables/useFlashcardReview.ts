@@ -35,16 +35,19 @@ export function useFlashcardReview({ reviewAll }: { reviewAll: boolean }) {
 
   function rate(rating: Rating) {
     if (!card.value || !revealed.value || !Object.hasOwn(RATING_SOUNDS, rating)) return
-    const { id } = card.value
+    const cardId = card.value.id
+    const review = app.rateCard(cardId, rating)
+    if (!review) return
+
     const remaining = queue.value.slice(1)
-    play(...RATING_SOUNDS[rating])
-    if (!remaining.length && rating !== 'again') setTimeout(() => play('complete'), 350)
-    app.rateCard(id, rating)
-    stats.value = { ...stats.value, [rating]: stats.value[rating] + 1 }
-    if (rating === 'again') remaining.push(id)
+    if (review.repeatInSession) remaining.push(cardId)
     else doneCount.value++
+
     queue.value = remaining
+    stats.value = { ...stats.value, [rating]: stats.value[rating] + 1 }
     revealed.value = false
+    play(...RATING_SOUNDS[rating])
+    if (!remaining.length) setTimeout(() => play('complete'), 350)
   }
 
   onBeforeUnmount(() => {

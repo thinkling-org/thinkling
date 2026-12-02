@@ -3,6 +3,8 @@ import { t } from '../lib/i18n.ts'
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { fileBadge, fileLanguage } from '../lib/sandbox-file-types.ts'
 import { useSandboxWorkspace } from '../composables/useSandboxWorkspace.ts'
+import { useWorkspaceExecution } from '../composables/useWorkspaceExecution.ts'
+import { sandbox } from '../lib/sandbox.ts'
 import { allTestsPassed } from '../lib/runner.ts'
 import { play } from '../lib/sfx.ts'
 import CodeEditor from './CodeEditor.vue'
@@ -42,13 +44,12 @@ const emit = defineEmits(['update:issues', 'run', 'submit'])
 
 const {
   phase, progress, error, saveError, environment, scriptCommand, tree, tabs, active, files, activeFile,
-  isTest, open, openFile, closeTab, edit, save, flush, execute, refresh, createFile, userFiles,
+  isTest, open, openFile, closeTab, edit, saveInBackground, flush, refresh, createFile, userFiles,
 } = useSandboxWorkspace(props)
+const { execute, pending, running } = useWorkspaceExecution(flush)
 
 const isProject = computed(() => !!props.projectChecks)
 const panel = shallowRef(isProject.value ? 'preview' : 'terminal')
-const running = shallowRef<'tests' | 'script' | 'preview' | null>(null)
-let pendingRun: Promise<TestRun> | null = null
 const run = shallowRef<TestRun | null>(null)
 const cursor = shallowRef({ line: 1, col: 1 })
 const terminal = useTemplateRef('terminal')
@@ -90,21 +91,14 @@ async function runScript() {
   if (!hasScript.value || !props.mainFile || running.value || phase.value !== 'ready') return
   if (!['charts', 'training', 'data', 'output'].includes(panel.value)) panel.value = 'output'
   const quotedPath = "'" + props.mainFile.replaceAll("'", "'\"'\"'") + "'"
-  script.value = await startRun('script', `${scriptCommand.value} ${quotedPath}`)
-  if (panel.value !== 'output' || script.value.exitCode !== 0) return
+  script.value = await execute('script', () => runCommand(`${scriptCommand.value} ${quotedPath}`, { artifacts: true }))
+  if (panel.value !== 'output' || !script.value || script.value.exitCode !== 0) return
   if (script.value.artifacts?.figures.length) panel.value = 'charts'
   else if (training.value.length) panel.value = 'training'
 }
 
-function startRun(kind: 'tests' | 'script', command: string) {
-  running.value = kind
-  pendingRun = execute(command, kind === 'script' ? { artifacts: true } : { parse: true })
-    .catch((error: Error) => ({ results: [], compileError: error.message, output: '', exitCode: -1 }))
-    .finally(() => {
-      running.value = null
-      pendingRun = null
-    })
-  return pendingRun
+function runCommand(command: string, options: Parameters<typeof sandbox.run>[2]) {
+  return sandbox.run(props.wsId, command, options).finally(() => { void refresh() })
 }
 const activeIssues = computed(() =>
   props.issues
@@ -113,35 +107,30 @@ const activeIssues = computed(() =>
 )
 
 async function runTests() {
-  // Assessment can request tests while the learner's script is still running.
-  if (scriptRunning.value) await pendingRun
-  if (running.value === 'preview') await pendingRun
-  if (testRunning.value) return pendingRun
+  // Assessment can request tests during a script run or preview build.
+  while (pending.value) {
+    const current = pending.value
+    if (current.kind === 'tests') return current.result
+    await current.result
+  }
   if (!props.testCommand && !isProject.value) return null
   if (phase.value !== 'ready') return run.value
   panel.value = 'tests'
-  run.value = await (isProject.value ? runProject('tests') : startRun('tests', props.testCommand))
+  run.value = await execute('tests', () => isProject.value
+    ? runProject(props.projectChecks)
+    : runCommand(props.testCommand, { parse: true }))
   emit('run', run.value)
   return run.value
 }
 
-function runProject(kind: 'preview' | 'tests') {
-  if (!projectPreview.value) return Promise.resolve(null)
+async function runProject(checks?: BrowserCheck[]) {
   previewStarted = true
-  running.value = kind
-  pendingRun = flush()
-    .then(() => projectPreview.value?.run(kind === 'tests' ? props.projectChecks : undefined))
-    .catch((failure) => ({ results: [], compileError: String(failure.message || failure), exitCode: -1 }))
-    .finally(() => {
-      running.value = null
-      pendingRun = null
-    })
-  return pendingRun
+  return projectPreview.value?.run(checks) ?? null
 }
 
 function refreshProject() {
   if (running.value || phase.value !== 'ready') return
-  void runProject('preview')
+  void execute('preview', () => runProject())
 }
 
 watch(() => [phase.value, panel.value], () => {
@@ -155,8 +144,12 @@ async function runTestsClick() {
 }
 
 function runInTerminal() {
+  if (running.value || phase.value !== 'ready') return
   panel.value = 'terminal'
-  flush().then(() => setTimeout(() => terminal.value?.run(props.testCommand), 50))
+  void execute('terminal', async () => {
+    terminal.value?.run(props.testCommand)
+    return null
+  })
 }
 
 async function reset() {
@@ -202,7 +195,12 @@ function startDrag(e) {
 
 onBeforeUnmount(() => endDrag?.())
 
-defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') })
+defineExpose({
+  get ready() { return phase.value === 'ready' },
+  runTests,
+  userFiles,
+  showReview: () => (panel.value = 'review'),
+})
 </script>
 
 <template>
@@ -221,7 +219,8 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
     </div>
 
     <UiTabs
-      v-model="active"
+      :model-value="active"
+      @update:model-value="openFile"
       class="tabs"
       variant="file"
       closable
@@ -260,7 +259,7 @@ defineExpose({ runTests, userFiles, showReview: () => (panel.value = 'review') }
           :provider-name="providerName"
           @update:model-value="edit(active, $event)"
           @cursor="cursor = $event"
-          @save="save(active)"
+          @save="saveInBackground(active)"
           @submit="isProject && emit('submit')"
           @apply="(i) => removeIssue(activeIssues[i]?.idx)"
           @dismiss="(i) => removeIssue(activeIssues[i]?.idx)"

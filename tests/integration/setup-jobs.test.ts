@@ -29,7 +29,7 @@ vi.mock('node:fs', async (importOriginal) => ({
 vi.mock('../../server/locale.ts', () => ({
   t: (message: string, values: unknown[] = []) => message.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)])),
 }))
-vi.mock('../../server/store.ts', () => ({ readState: () => ({ settings: {} }) }))
+vi.mock('../../server/store.ts', () => ({ readSettings: () => ({}) }))
 vi.mock('../../server/providers.ts', () => ({
   providerStatus: async () => ({ available: false }), providerAuth: async () => null,
   providerModels: vi.fn(), clearProviderCaches: vi.fn(),

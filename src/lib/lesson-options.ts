@@ -1,4 +1,5 @@
-import type { Exercise, LessonKind } from '../domain.ts'
+import type { Exercise, LessonKind, LessonStatus } from '../domain.ts'
+import { calculateLessonCompletion } from './lesson-completion.ts'
 
 const PACES: { label: string; plan: string; select: (exercises: Exercise[]) => Exercise[] }[] = [
   {
@@ -29,9 +30,10 @@ export function getLessonPaces(exercises: Exercise[], kind?: LessonKind) {
     .filter((pace, index) => index === 0 || pace.exercises.length)
 }
 
-export function estimateLesson(exercises: Exercise[], completed: boolean) {
+export function estimateLesson(exercises: Exercise[], status: LessonStatus = 'current') {
   const minutes = exercises.reduce((sum, exercise) => sum + (exercise.stage === 'practice' && exercise.type === 'code' ? 2 : MINUTES_BY_EXERCISE[exercise.type] || 1), 0)
   const graded = exercises.filter((exercise) => exercise.stage === 'check')
-  const xp = graded.reduce((sum, exercise) => sum + (exercise.type === 'code' ? 20 : 10), 0)
-  return { minutes: Math.max(1, minutes), count: exercises.length, xp: xp + (completed ? 5 : 20) }
+  const exerciseXp = graded.reduce((sum, exercise) => sum + (exercise.type === 'code' ? 20 : 10), 0)
+  const { totalXp } = calculateLessonCompletion(status, exerciseXp)
+  return { minutes: Math.max(1, minutes), count: exercises.length, xp: totalXp }
 }

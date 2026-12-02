@@ -3,7 +3,7 @@ import { installedPlugins } from '../blocks/installed.ts'
 import type { Exercise, LessonContent, LessonKind, Runtime } from '../domain.ts'
 import { t } from './i18n.ts'
 import { LESSON_FORMAT, validateLessonFlow } from './lesson-flow.ts'
-import { prepareProjectExercise } from './project-exercise.ts'
+import { prepareProjectExercise, usesProjectPreview } from './project-exercise.ts'
 import { projectT } from './project-i18n.ts'
 import type { PreparedProject } from './project-recipe.ts'
 
@@ -40,7 +40,7 @@ export async function prepareLessonContent(data: LessonContent, context: LessonC
       }
       if (exercise.type !== 'code') return card
       if (project) {
-        const files = prepareProjectExercise(exercise, project.files, runtime === 'project')
+        const files = prepareProjectExercise(exercise, project.files, usesProjectPreview(runtime))
         if (!files) throw new Error(projectT('The generated project is incomplete.'))
         return {
           ...card, ...files, runtime, environment: project.environment,

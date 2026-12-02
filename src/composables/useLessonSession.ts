@@ -28,7 +28,7 @@ export function useLessonSession(lessonId: Readonly<Ref<string>>) {
   const levels = computed(() => getLessonPaces(allExercises.value, meta.value?.kind))
   const exercises = computed(() => levels.value[level.value]?.exercises || allExercises.value)
   const exercise = computed(() => exercises.value[exerciseIndex.value])
-  const estimate = computed(() => estimateLesson(exercises.value, meta.value?.status === 'done'))
+  const estimate = computed(() => estimateLesson(exercises.value, meta.value?.status))
 
   async function prepare(fetchLesson: (id: string) => Promise<CachedLesson>, onReady: ExerciseSetup) {
     phase.value = 'loading'
@@ -67,14 +67,14 @@ export function useLessonSession(lessonId: Readonly<Ref<string>>) {
     app.addTime(Math.min(elapsedSeconds(), MAX_LESSON_SECONDS))
   }
 
-  function finish(xp: number, accuracy: number, mastery?: LessonMastery) {
-    const bonus = app.completeLesson(lessonId.value, { xp }) || 0
+  function finish(exerciseXp: number, accuracy: number, mastery?: LessonMastery) {
+    const completion = app.completeLesson(lessonId.value, exerciseXp)
     commitTime()
     const seconds = Math.round(elapsedSeconds())
     summary.value = {
       accuracy,
       mastery,
-      xp: xp + bonus,
+      xp: completion?.totalXp ?? exerciseXp,
       elapsed: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
     }
     phase.value = 'summary'

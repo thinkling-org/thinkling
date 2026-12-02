@@ -47,7 +47,7 @@ const stage = useTemplateRef('stage')
 const codeEditor = useTemplateRef('codeEditor')
 const {
   answers, issues, result, answeredCount, busy, xp, canCheck, codeRetrying,
-  initialize, reset, accuracyFor, masteryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
+  initialize, reset, summaryFor, check, retryExercise, skipExercise, skipUnavailable, dontKnow, revealSolution,
 } = useLessonAssessment({
   currentExercise: exercise,
   title: () => meta.value?.title,
@@ -138,7 +138,8 @@ function goToExercise(index: number) {
     exerciseIndex.value = index
     return
   }
-  finish(xp.value, accuracyFor(exercises.value), masteryFor(exercises.value))
+  const { accuracy, mastery } = summaryFor(exercises.value)
+  finish(xp.value, accuracy, mastery)
   play('complete')
 }
 

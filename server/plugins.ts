@@ -12,6 +12,7 @@ import { BLOCK_SPECS } from '../src/blocks/catalog.ts'
 import { BLOCK_API_VERSION } from '../src/blocks/schema.ts'
 import type { BlockSpec } from '../src/blocks/schema.ts'
 import { dataDirectory } from './data-directory.ts'
+import { replaceFileAtomically } from './atomic-file.ts'
 
 export const pluginsDirectory = () => path.join(dataDirectory(), 'plugins')
 
@@ -203,7 +204,7 @@ function readDisabled(root: string): Set<string> {
 
 function writeDisabled(root: string, ids: Set<string>) {
   fs.mkdirSync(root, { recursive: true })
-  fs.writeFileSync(disabledFile(root), `${JSON.stringify({ disabled: [...ids].sort() }, null, 2)}\n`)
+  replaceFileAtomically(disabledFile(root), `${JSON.stringify({ disabled: [...ids].sort() }, null, 2)}\n`)
 }
 
 /** Turn a plugin on or off by id. Stored by id so it survives reinstalling. */
@@ -303,27 +304,39 @@ export function installPlugin(archive: Uint8Array, root = pluginsDirectory()) {
 
     const existing = loadPlugins(root).plugins.find((plugin) => plugin.id === spec.id)
     const folder = folderFor(spec.id)
-    const target = path.join(root, folder)
-    const retired: string[] = []
-    // Move the old version aside first, so a failed swap can be rolled back.
-    for (const old of new Set([existing && path.join(root, existing.folder), target].filter(Boolean))) {
-      if (!fs.existsSync(old)) continue
-      const aside = path.join(root, `.old-${randomUUID()}`)
-      fs.renameSync(old, aside)
-      retired.push(aside)
-    }
-    try {
-      fs.renameSync(stagingDir, target)
-    } catch (err) {
-      if (retired[0] && existing) fs.renameSync(retired[0], path.join(root, existing.folder))
-      throw err
-    }
-    for (const aside of retired) fs.rmSync(aside, { recursive: true, force: true })
+    publishPlugin(root, stagingDir, folder, existing?.folder)
     const installed = loadPlugins(root).plugins.find((plugin) => plugin.id === spec.id)
     return { plugin: installed, previousVersion: existing?.version ?? null }
   } finally {
     fs.rmSync(stagingDir, { recursive: true, force: true })
   }
+}
+
+function publishPlugin(root: string, stagingDir: string, folder: string, previousFolder?: string) {
+  const folders = previousFolder ? new Set([previousFolder, folder]) : [folder]
+  const backups: { original: string; backup: string }[] = []
+  try {
+    for (const oldFolder of folders) {
+      const original = path.join(root, oldFolder)
+      if (!fs.existsSync(original)) continue
+      const backup = path.join(root, `.old-${randomUUID()}`)
+      fs.renameSync(original, backup)
+      backups.push({ original, backup })
+    }
+    fs.renameSync(stagingDir, path.join(root, folder))
+  } catch (installError) {
+    const errors = [installError]
+    for (const { original, backup } of backups.reverse()) {
+      try {
+        fs.renameSync(backup, original)
+      } catch (restoreError) {
+        errors.push(restoreError)
+      }
+    }
+    if (errors.length > 1) throw new AggregateError(errors, 'Could not restore the previous plugin folders')
+    throw installError
+  }
+  for (const { backup } of backups) fs.rmSync(backup, { recursive: true, force: true })
 }
 
 /** Remove a plugin folder, valid or broken. */

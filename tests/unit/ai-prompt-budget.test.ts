@@ -57,6 +57,7 @@ describe('model request budgets', () => {
     const revision = refinePlanTask({ ...profile, plan: basePlan, feedback: 'Improve the first lesson' })
     for (const task of [planning, revision]) {
       expect(task.prompt).toContain('Order prerequisites before the first task or assessment that needs them')
+      expect(task.prompt).toContain('For a language curriculum, start with the first useful program or expression')
       expect(task.prompt).toContain('template, script setup and scoped styles')
       expect(task.prompt).toContain('a route and changing its response')
       expect(task.prompt).toContain('describe reloads or other unsupported interactions as manual demonstrations')
@@ -75,6 +76,7 @@ describe('model request budgets', () => {
       project: { environment: 'project-example', files: [{ path: 'src/App.vue', content: '<template><h1>Books</h1></template>' }] },
     })
     expect(task.prompt).toContain('Use 4–7 cards')
+    expect(task.prompt).toContain('At least 2 guided coding tasks')
     expect(task.prompt).toContain('Keep test IDs, selectors, fixture names and test harness details out of learner-facing prompts')
     expect(task.prompt).toContain('A "learn" card is a read-only worked example')
     expect(task.prompt).toContain('Put instructions for editing and running the project on these cards only')
@@ -92,6 +94,8 @@ describe('model request budgets', () => {
     const choice = getCard(browser, 'choice')
     const browserCode = getCard(browser, 'code')
     const dockerCode = getCard(docker, 'code')
+    expect(browser.prompt).toContain('Use 7–9 cards')
+    expect(browser.prompt).toContain('At least 3 practice cards')
     expect(choice.additionalProperties).toBe(false)
     expect(choice.required).toContain('correctIndex')
     expect(choice.required).not.toContain('starterCode')

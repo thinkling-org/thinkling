@@ -100,9 +100,11 @@ describe('sandbox IDE actions', () => {
 
   it('sends commands to the terminal after saving and switching panels', async () => {
     const wrapper = await render()
+    await wrapper.get('textarea').setValue('latest work')
     await wrapper.get('[title="Enter the test command in the terminal"]').trigger('click')
-    await flushPromises(); await vi.advanceTimersByTimeAsync(50)
+    await flushPromises()
     expect(terminalRun).toHaveBeenCalledWith('pytest')
+    expect(vi.mocked(sandbox.write).mock.invocationCallOrder[0]).toBeLessThan(terminalRun.mock.invocationCallOrder[0])
   })
 
   it('restores starter files only after confirmation', async () => {

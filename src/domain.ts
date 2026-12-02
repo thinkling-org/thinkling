@@ -123,7 +123,7 @@ export interface WorkspaceFile {
 export interface WorkspaceEntry {
   path: string
   dir: boolean
-  size: number
+  size?: number
   mtime?: number
   skipped?: boolean
 }

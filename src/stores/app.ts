@@ -1,18 +1,20 @@
 import { t } from '../lib/i18n.ts'
 import { defineStore } from 'pinia'
-import { ai, getJSON, putJSON } from '../lib/api.ts'
-import { newCard, schedule } from '../lib/srs.ts'
-import { normalizeLocale, preferredLocale } from '../lib/languages.ts'
+import { ai, getJSON } from '../lib/api.ts'
+import { newCard, reviewFlashcard } from '../lib/srs.ts'
+import { normalizeLocale } from '../lib/languages.ts'
+import { createLearnerStateSaver, emptyLearnerState, loadLearnerState } from '../lib/learner-state.ts'
+import { calculateLessonCompletion } from '../lib/lesson-completion.ts'
 import { LESSON_FORMAT } from '../lib/lesson-flow.ts'
-import { lessonId, prepareLessonContent } from '../lib/generated-lesson.ts'
+import { prepareLessonContent } from '../lib/generated-lesson.ts'
+import { prepareStudyPlan, updateLessonAvailability, type GeneratedPlan } from '../lib/study-plan.ts'
 import { sandboxEnvironment } from '../lib/plan-domains.ts'
 import { sandbox } from '../lib/sandbox.ts'
 import { usesProjectPreview, usesSandbox } from '../lib/project-exercise.ts'
-import { projectRecipe, projectRuntime, type PreparedProject } from '../lib/project-recipe.ts'
-import { projectT } from '../lib/project-i18n.ts'
+import { projectRuntime, type PreparedProject, type ProjectRecipe } from '../lib/project-recipe.ts'
 import type {
   AppStatus, CachedLesson, FlashcardText, LessonContent, LessonKind, LessonLocation,
-  PersistedState, Plan, PlanDescription, PlanPreview, Profile, ProviderId, Rating, Runtime, SandboxStatus,
+  PersistedState, Plan, PlanPreview, Profile, ProviderId, Rating, Runtime, SandboxStatus,
 } from '../domain.ts'
 
 const today = () => new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD w strefie lokalnej
@@ -33,61 +35,26 @@ export const GEMS = [
   ['#EC4899', '#F9A8D4'],
 ]
 
-function emptyState(): PersistedState {
-  return {
-    profile: null, // { description, minutesPerDay, style }
-    plan: null,
-    lessons: {}, // lessonId -> { intro, exercises, flashcards, generatedAt }
-    flashcards: [],
-    weakSpots: [],
-    stats: { xp: 0, streak: 0, lastActiveDay: null, history: [], daily: {} },
-    settings: {
-      provider: 'claude', model: '', effort: '', prefs: {}, claudeBin: '', codexBin: '',
-      sound: true, volume: 0.6, jsRuntime: 'browser', setupDone: false,
-      locale: preferredLocale(globalThis.navigator?.languages || []),
-    },
-  }
-}
-
-function decoratePlan(raw: PlanDescription, previous: Plan | null): Plan {
-  const prevDone = new Set<string>()
-  previous?.modules?.forEach((m) => m.lessons.forEach((l) => l.status === 'done' && prevDone.add(`${m.title}::${l.title}`)))
-  const plan: Plan = {
-    ...raw,
-    createdAt: previous?.createdAt || Date.now(),
-    modules: raw.modules.map((m, mi) => ({
-      ...m,
-      id: `m${mi}`,
-      lessons: m.lessons.map((l, li) => ({
-        ...l,
-        id: lessonId(mi, li, m.title, l.title),
-        status: prevDone.has(`${m.title}::${l.title}`) ? 'done' : 'locked',
-      })),
-    })),
-  }
-  refreshStatuses(plan)
-  return plan
-}
-
-/** Mark the first unfinished lesson as current and subsequent lessons as locked. */
-function refreshStatuses(plan: Plan) {
-  let currentSet = false
-  for (const m of plan.modules) {
-    for (const l of m.lessons) {
-      if (l.status === 'done') continue
-      l.status = currentSet ? 'locked' : 'current'
-      currentSet = true
-    }
-  }
-}
-
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-let pendingSave: Promise<unknown> = Promise.resolve()
-const inflight = new Map<string, Promise<CachedLesson>>()
+const pendingStateLoads = new WeakMap<object, Promise<void>>()
+const stateSavers = new WeakMap<object, ReturnType<typeof createLearnerStateSaver>>()
+const pendingLessonsByPlan = new WeakMap<Plan, Map<string, Promise<CachedLesson>>>()
 const dockerStatusRequests = new WeakMap<object, Promise<SandboxStatus>>()
+
+function stateSaver(store: { loadFailed: boolean; persisted: () => PersistedState }) {
+  let saver = stateSavers.get(store)
+  if (!saver) {
+    saver = createLearnerStateSaver(() => {
+      if (store.loadFailed || pendingStateLoads.has(store)) throw new Error(t('Couldn\'t load saved state'))
+      return store.persisted()
+    })
+    stateSavers.set(store, saver)
+  }
+  return saver
+}
 
 interface AppState extends PersistedState {
   loaded: boolean
+  loadFailed: boolean
   status: AppStatus | null
   docker: SandboxStatus | null
   gen: {
@@ -101,15 +68,11 @@ interface AppState extends PersistedState {
   lessonGen: Record<string, { chars: number; elapsed: number; error: string | null; stage?: string; stageMsg?: string }>
 }
 
-type SavedState = Partial<Omit<PersistedState, 'stats' | 'settings'>> & {
-  stats?: Partial<PersistedState['stats']>
-  settings?: Partial<PersistedState['settings']>
-}
-
 export const useApp = defineStore('app', {
   state: (): AppState => ({
-    ...emptyState(),
+    ...emptyLearnerState(),
     loaded: false,
+    loadFailed: false,
     status: null, // /api/status
     docker: null, // /api/sandbox/status
     gen: { status: 'idle', chars: 0, elapsed: 0, partial: null, error: null, mode: 'plan' },
@@ -129,7 +92,7 @@ export const useApp = defineStore('app', {
     },
     dueCards(s) {
       const now = Date.now()
-      return s.flashcards.filter((c) => c.due <= now)
+      return s.flashcards.filter((card) => card.due <= now)
     },
     score(s) {
       const h = s.stats.history.slice(-40)
@@ -157,23 +120,23 @@ export const useApp = defineStore('app', {
   },
 
   actions: {
-    async load() {
-      try {
-        const data = await getJSON<SavedState>('/api/state')
-        const base = emptyState()
-        Object.assign(this, base, data, {
-          stats: { ...base.stats, ...(data.stats || {}) },
-          settings: { ...base.settings, ...(data.settings || {}) },
-        })
-        this.settings.locale = normalizeLocale(this.settings.locale) || base.settings.locale
-        // Existing installations with a learning plan can skip setup.
-        if (data.settings?.setupDone === undefined && data.plan) this.settings.setupDone = true
-      } catch (err) {
-        console.error(t('Couldn\'t load saved state'), err)
-      }
-      this.loaded = true
-      this.refreshStatus()
-      this.$subscribe(() => this.scheduleSave(), { detached: true })
+    load(): Promise<void> {
+      if (this.loaded) return Promise.resolve()
+      const current = pendingStateLoads.get(this)
+      if (current) return current
+
+      this.loadFailed = false
+      const request = loadLearnerState().then((restored) => {
+        this.$patch((state) => { Object.assign(state, restored, { loaded: true }) })
+        void this.refreshStatus()
+        this.$subscribe(() => this.scheduleSave(), { detached: true })
+      }).catch((failure) => {
+        this.loadFailed = true
+        console.error(t('Couldn\'t load saved state'), failure)
+      }).finally(() => pendingStateLoads.delete(this))
+
+      pendingStateLoads.set(this, request)
+      return request
     },
 
     persisted(): PersistedState {
@@ -182,21 +145,15 @@ export const useApp = defineStore('app', {
     },
 
     scheduleSave() {
-      clearTimeout(saveTimer)
-      saveTimer = setTimeout(() => this.flushSave().catch(console.error), 400)
+      stateSaver(this).schedule()
     },
 
     flushSave() {
-      if (saveTimer === null) return pendingSave
-      clearTimeout(saveTimer)
-      saveTimer = null
-      pendingSave = pendingSave.catch(() => {}).then(() => putJSON('/api/state', this.persisted()))
-      return pendingSave
+      return stateSaver(this).flush()
     },
 
     saveNow() {
-      this.scheduleSave()
-      return this.flushSave()
+      return stateSaver(this).saveNow()
     },
 
     async changeLocale(value: string) {
@@ -298,38 +255,37 @@ export const useApp = defineStore('app', {
       if (this.gen.status === 'running') return
       const previous = task === 'refinePlan' ? this.plan : null
       this.gen = { status: 'running', chars: 0, elapsed: 0, partial: null, error: null, mode: task }
+      const generation = this.gen
       try {
         const { parsePartialJson } = await import('../lib/partialJson.ts')
-        const raw = await ai<PlanDescription>(task, payload, {
-          onProgress: (p) => {
-            this.gen.chars = p.chars
-            this.gen.elapsed = p.elapsed
-            if (p.partial) {
-              const parsed = parsePartialJson<PlanPreview>(p.partial)
-              if (parsed) this.gen.partial = parsed
+        if (this.gen !== generation) return
+        const description = await ai<GeneratedPlan>(task, payload, {
+          onProgress: ({ chars, elapsed, partial }) => {
+            if (this.gen !== generation) return
+            generation.chars = chars
+            generation.elapsed = elapsed
+            if (partial) {
+              const parsed = parsePartialJson<PlanPreview>(partial)
+              if (parsed) generation.partial = parsed
             }
           },
         })
-        const plan = decoratePlan(raw, previous)
-        const recipe = projectRecipe(raw.project)
-        if (raw.project && String(raw.project.toolchain) !== 'none' && !recipe) {
-          throw new Error(projectT('The project setup is invalid.'))
-        }
-        if (raw.project) plan.project = recipe
-        if (!previous) {
-          this.lessons = {}
-          this.weakSpots = [...(raw.weakSpots || [])]
-        } else {
-          const ids = new Set(plan.modules.flatMap((m) => m.lessons.map((l) => l.id)))
-          for (const id of Object.keys(this.lessons)) if (!ids.has(id)) delete this.lessons[id]
-          this.weakSpots = [...new Set([...(raw.weakSpots || []), ...this.weakSpots])].slice(0, 8)
-        }
-        this.plan = plan
-        this.gen.status = 'done'
-        this.gen.partial = null
+        if (this.gen !== generation) return
+
+        const revision = previous ? { plan: previous, lessons: this.lessons, weakSpots: this.weakSpots } : undefined
+        const prepared = prepareStudyPlan(description, revision)
+        this.$patch((state) => {
+          state.plan = prepared.plan
+          state.lessons = prepared.lessons
+          state.weakSpots = prepared.weakSpots
+          state.lessonGen = {}
+        })
+        generation.status = 'done'
+        generation.partial = null
       } catch (err) {
-        this.gen.status = 'error'
-        this.gen.error = err.message
+        if (this.gen !== generation) return
+        generation.status = 'error'
+        generation.error = err.message
       }
     },
 
@@ -346,95 +302,116 @@ export const useApp = defineStore('app', {
     },
 
     /** Verify the reference solution and starter code once per exercise. */
-    async validateLesson(id: string): Promise<CachedLesson> {
-      const c = this.lessons[id]
-      const todo = (c?.exercises || []).filter((e) => e.type === 'code' && !e.testsStatus
-        && (!usesProjectPreview(e.runtime) || (!!window.thinklingProjectPreview && !!this.docker?.available)))
-      if (!todo.length) return c
+    async validateLesson(id: string, plan: Plan): Promise<CachedLesson> {
+      const lesson = this.lessons[id]
+      const exercisesToVerify = lesson.exercises.filter((exercise) => exercise.type === 'code' && !exercise.testsStatus
+        && (!usesProjectPreview(exercise.runtime) || (!!window.thinklingProjectPreview && !!this.docker?.available)))
+      if (!exercisesToVerify.length) return lesson
+
       this.lessonGen[id] = { chars: 0, elapsed: 0, error: null, ...(this.lessonGen[id] || {}), stage: 'validating' }
       const { verifyExercise } = await import('../lib/validate.ts')
-      for (const e of todo) {
-        const r = await verifyExercise(e, this.plan?.language, {
-          onStage: (s, msg) => this.lessonGen[id] && Object.assign(this.lessonGen[id], { stage: s, stageMsg: msg || '' }),
+      for (const exercise of exercisesToVerify) {
+        if (this.plan !== plan) throw new Error(t('Lesson not found'))
+        const verification = await verifyExercise(exercise, plan.language, {
+          onStage: (stage, detail) => {
+            if (this.plan === plan) Object.assign(this.lessonGen[id], { stage, stageMsg: detail || '' })
+          },
         })
-        if (r.patch) Object.assign(e, r.patch)
-        e.testsStatus = r.status
-        if (r.total) e.testsTotal = r.total
-        if (r.fixed) e.testsFixNote = r.note || t('Tests repaired automatically.')
+        if (this.plan !== plan) throw new Error(t('Lesson not found'))
+        if (verification.patch) Object.assign(exercise, verification.patch)
+        exercise.testsStatus = verification.status
+        if (verification.total) exercise.testsTotal = verification.total
+        if (verification.fixed) exercise.testsFixNote = verification.note || t('Tests repaired automatically.')
       }
-      delete this.lessonGen[id]
-      return c
+      return lesson
     },
 
     ensureLesson(id: string, { background = false } = {}): Promise<CachedLesson> {
-      if (inflight.has(id)) return inflight.get(id)
-      const l = this.findLesson(id)
       const plan = this.plan
+      const lesson = this.findLesson(id)
+      if (!plan || !lesson) return Promise.reject(new Error(t('Lesson not found')))
+
+      let requests = pendingLessonsByPlan.get(plan)
+      if (!requests) {
+        requests = new Map()
+        pendingLessonsByPlan.set(plan, requests)
+      }
+      const pending = requests.get(id)
+      if (pending) return pending
+
       const environment = sandboxEnvironment(plan)
       const cached = this.lessons[id]
       const recipe = this.projectRecipeForLesson(id)
       const recipeKey = recipe ? JSON.stringify(recipe) : undefined
-      const needsProject = recipeKey && cached && cached.projectRecipe !== recipeKey && l?.status !== 'done'
-      const canUpgrade = l?.status !== 'done'
+      const completed = lesson.status === 'done'
+      const needsProject = !completed && recipeKey && cached && cached.projectRecipe !== recipeKey
+      const canUpgradeReview = !completed && cached?.runtime !== 'docker'
         && this.lessonPrefersDocker(id) && this.runtimeFor(environment) === 'docker'
-        && cached?.exercises.some((exercise) => exercise.type === 'code' && exercise.runtime === 'review')
-        && cached.runtime !== 'docker'
-      if (this.lessonReady(id) && !canUpgrade && !needsProject) {
-        const needs = this.lessons[id].exercises.some((e) => e.type === 'code' && !e.testsStatus)
-        if (!needs || this.findLesson(id)?.status === 'done') return Promise.resolve(this.lessons[id])
-        const v = this.validateLesson(id).finally(() => inflight.delete(id))
-        inflight.set(id, v)
-        return v
+        && cached?.exercises?.some((exercise) => exercise.type === 'code' && exercise.runtime === 'review')
+      const canReuse = this.lessonReady(id) && !canUpgradeReview && !needsProject
+      if (canReuse) {
+        const needsVerification = cached.exercises.some((exercise) => exercise.type === 'code' && !exercise.testsStatus)
+        if (completed || !needsVerification) return Promise.resolve(cached)
       }
-      if (!l) return Promise.reject(new Error(t('Lesson not found')))
+
+      const load = canReuse
+        ? this.validateLesson(id, plan)
+        : this.generateLesson(lesson, plan, { environment, recipe, background })
+      const request = load.then((content) => {
+        if (this.plan === plan) delete this.lessonGen[id]
+        return content
+      }).catch((error: Error) => {
+        const progress = this.lessonGen[id]
+        if (this.plan === plan && progress) progress.error = error.message
+        throw error
+      }).finally(() => requests.delete(id))
+
+      requests.set(id, request)
+      return request
+    },
+
+    async generateLesson(lesson: LessonLocation, plan: Plan, { environment, recipe, background }: {
+      environment: string
+      recipe?: ProjectRecipe
+      background: boolean
+    }): Promise<CachedLesson> {
+      const { id, kind, moduleIndex, lessonIndex } = lesson
       this.lessonGen[id] = { chars: 0, elapsed: 0, error: null }
       const prefetchedRuntime = background && this.lessonPrefersDocker(id) ? this.runtimeFor(environment) : null
-      let runtime: Runtime = 'browser'
+
+      if (!this.docker?.available) await this.refreshStatus()
+      if (this.plan !== plan) throw new Error(t('Lesson not found'))
+
+      let runtime = prefetchedRuntime ?? this.runtimeFor(environment)
       let prepared: PreparedProject | undefined
-      // Docker may have been started since the last check; a lesson made without it only gets AI review.
-      const p = (this.docker?.available ? Promise.resolve() : this.refreshStatus())
-        .then(async () => {
-          if (recipe) {
-            if (!this.docker?.available) throw new Error(t('Docker isn\'t running.'))
-            Object.assign(this.lessonGen[id], { stage: 'building', stageMsg: recipe.initializer })
-            prepared = await sandbox.prepareProject(recipe, plan.createdAt)
-            Object.assign(this.lessonGen[id], { stage: undefined, stageMsg: undefined })
-            runtime = projectRuntime(recipe)
-          } else runtime = prefetchedRuntime ?? this.runtimeFor(environment)
-          return ai<LessonContent>(
-            'lesson',
-            { profile: this.profile, plan, moduleIndex: l.moduleIndex, lessonIndex: l.lessonIndex, weakSpots: this.weakSpots, runtime, ...(prepared && { project: prepared }) },
-            {
-              onProgress: (pr) => {
-                if (this.lessonGen[id]) Object.assign(this.lessonGen[id], { chars: pr.chars, elapsed: pr.elapsed })
-              },
-            },
-          )
-        })
-        .then(async (data) => {
-          const content = await prepareLessonContent(data, {
-            id, kind: l.kind, language: plan.language, runtime, environment, project: prepared,
-          })
-          this.lessons[id] = {
-            ...content,
-            generatedAt: Date.now(),
-            format: LESSON_FORMAT,
-            ...(runtime !== 'browser' && { runtime }),
-            ...(recipeKey && { projectRecipe: recipeKey }),
-          }
-          return this.validateLesson(id)
-        })
-        .then(() => {
-          delete this.lessonGen[id]
-          return this.lessons[id]
-        })
-        .catch((err) => {
-          if (this.lessonGen[id]) this.lessonGen[id].error = err.message
-          throw err
-        })
-        .finally(() => inflight.delete(id))
-      inflight.set(id, p)
-      return p
+      if (recipe) {
+        if (!this.docker?.available) throw new Error(t('Docker isn\'t running.'))
+        Object.assign(this.lessonGen[id], { stage: 'building', stageMsg: recipe.initializer })
+        prepared = await sandbox.prepareProject(recipe, plan.createdAt)
+        if (this.plan !== plan) throw new Error(t('Lesson not found'))
+        Object.assign(this.lessonGen[id], { stage: undefined, stageMsg: undefined })
+        runtime = projectRuntime(recipe)
+      }
+
+      const data = await ai<LessonContent>('lesson', {
+        profile: this.profile, plan, moduleIndex, lessonIndex, weakSpots: this.weakSpots, runtime,
+        ...(prepared && { project: prepared }),
+      }, {
+        onProgress: ({ chars, elapsed }) => {
+          if (this.plan === plan) Object.assign(this.lessonGen[id], { chars, elapsed })
+        },
+      })
+      const content = await prepareLessonContent(data, { id, kind, language: plan.language, runtime, environment, project: prepared })
+      if (this.plan !== plan) throw new Error(t('Lesson not found'))
+
+      this.lessons[id] = {
+        ...content,
+        generatedAt: Date.now(),
+        format: LESSON_FORMAT,
+        ...(runtime !== 'browser' && { runtime }),
+        ...(recipe && { projectRecipe: JSON.stringify(recipe) }),
+      }
+      return this.validateLesson(id, plan)
     },
 
     regenerateLesson(id: string) {
@@ -456,19 +433,26 @@ export const useApp = defineStore('app', {
       this.ensureLesson(next.id, { background: true }).catch(() => {})
     },
 
-    completeLesson(id: string, { xp }: { xp: number }) {
-      const l = this.findLesson(id)
-      if (!l) return
-      const target = this.plan.modules[l.moduleIndex].lessons[l.lessonIndex]
-      const firstTime = target.status !== 'done'
-      target.status = 'done'
-      refreshStatuses(this.plan)
-      this.stats.xp += xp + (firstTime ? 20 : 5)
-      const cards = this.lessons[id]?.flashcards || []
-      if (firstTime) this.addFlashcards(cards, t('lesson: {0}', [l.title]))
+    completeLesson(lessonId: string, exerciseXp: number) {
+      const plan = this.plan
+      const location = this.findLesson(lessonId)
+      if (!plan || !location) return
+
+      const lesson = location.module.lessons[location.lessonIndex]
+      const completion = calculateLessonCompletion(lesson.status, exerciseXp)
+
+      lesson.status = 'done'
+      updateLessonAvailability(plan)
+      this.addXp(completion.totalXp)
+
+      if (completion.isFirstCompletion) {
+        const flashcards = this.lessons[lessonId]?.flashcards ?? []
+        this.addFlashcards(flashcards, t('lesson: {0}', [lesson.title]))
+      }
+
       this.touchStreak()
-      this.prefetchNext(id)
-      return firstTime ? 20 : 5
+      this.prefetchNext(lessonId)
+      return completion
     },
 
     // ------------------------------------------------------------ statystyki
@@ -510,23 +494,26 @@ export const useApp = defineStore('app', {
     // ------------------------------------------------------------ flashcards
 
     addFlashcards(cards: FlashcardText[], source: string) {
-      const existing = new Set(this.flashcards.map((c) => c.front.trim()))
-      for (const c of cards || []) {
-        if (!c?.front?.trim() || !c?.back?.trim() || existing.has(c.front.trim())) continue
-        existing.add(c.front.trim())
-        this.flashcards.push(newCard({ front: c.front, back: c.back, source }))
+      const savedPrompts = new Set(this.flashcards.map((card) => card.front.trim()))
+      for (const card of cards || []) {
+        const prompt = card?.front?.trim()
+        if (!prompt || !card.back?.trim() || savedPrompts.has(prompt)) continue
+
+        savedPrompts.add(prompt)
+        this.flashcards.push(newCard({ front: card.front, back: card.back, source }))
       }
     },
 
-    rateCard(id: string, rating: Rating) {
-      const c = this.flashcards.find((x) => x.id === id)
-      if (!c) return
-      Object.assign(c, schedule(c, rating))
-      c.reps += 1
-      if (rating === 'again') c.lapses += 1
-      this.recordAnswer({ score: { again: 0, hard: 0.5, good: 0.85, easy: 1 }[rating] })
-      this.addXp(rating === 'again' ? 1 : 3)
+    rateCard(cardId: string, rating: Rating) {
+      const card = this.flashcards.find((item) => item.id === cardId)
+      if (!card) return
+
+      const review = reviewFlashcard(card, rating)
+      Object.assign(card, review.cardUpdate)
+      this.recordAnswer({ score: review.score })
+      this.addXp(review.earnedXp)
       this.touchStreak()
+      return review
     },
 
     deleteCard(id: string) {
@@ -538,12 +525,14 @@ export const useApp = defineStore('app', {
     resetPlan() {
       this.plan = null
       this.lessons = {}
+      this.lessonGen = {}
       this.gen = { status: 'idle', chars: 0, elapsed: 0, partial: null, error: null, mode: 'plan' }
     },
 
     resetAll() {
       const settings = this.settings
-      Object.assign(this, emptyState(), { settings })
+      Object.assign(this, emptyLearnerState(), { settings })
+      this.lessonGen = {}
       this.gen = { status: 'idle', chars: 0, elapsed: 0, partial: null, error: null, mode: 'plan' }
     },
   },

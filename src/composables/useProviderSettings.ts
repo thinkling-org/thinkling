@@ -5,6 +5,8 @@ import type { ProviderId } from '../domain.ts'
 
 export function useProviderSettings() {
   const app = useApp()
+  const savingProvider = shallowRef(false)
+  const providerSaveFailed = shallowRef(false)
   const testing = shallowRef(false)
   const testResult = shallowRef<{ ok: boolean; text: string } | null>(null)
   let connectionTest: AbortController | null = null
@@ -17,15 +19,25 @@ export function useProviderSettings() {
   }
 
   async function chooseProvider(id: ProviderId) {
-    if (app.settings.provider === id) return
+    if (savingProvider.value || app.settings.provider === id) return
     cancelTest()
-    app.switchProvider(id)
-    await app.saveNow()
-    app.refreshStatus()
+    savingProvider.value = true
+    providerSaveFailed.value = false
+    const { provider, model, effort, prefs } = app.settings
+    try {
+      app.switchProvider(id)
+      await app.saveNow()
+      void app.refreshStatus()
+    } catch {
+      Object.assign(app.settings, { provider, model, effort, prefs })
+      providerSaveFailed.value = true
+    } finally {
+      savingProvider.value = false
+    }
   }
 
   async function testConnection() {
-    if (testing.value) return
+    if (testing.value || savingProvider.value) return
     const controller = new AbortController()
     const startedAt = Date.now()
     connectionTest = controller
@@ -50,5 +62,5 @@ export function useProviderSettings() {
 
   onScopeDispose(cancelTest)
 
-  return { chooseProvider, testConnection, testing, testResult }
+  return { chooseProvider, savingProvider, providerSaveFailed, testConnection, testing, testResult }
 }

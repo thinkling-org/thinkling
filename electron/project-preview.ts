@@ -168,7 +168,10 @@ export function registerProjectPreview(owner: BrowserWindow, hostOrigin: string)
         throw error
       }
     },
-    resize: (id: unknown, bounds: PreviewBounds) => getPreview(id).resize(bounds),
+    resize(id: unknown, bounds: PreviewBounds) {
+      // The renderer can send a final size update while the preview is closing.
+      if (active?.id === id) active.resize(bounds)
+    },
     run: (id: unknown, checks?: BrowserCheck[]) => getPreview(id).run(checks),
     devTools: (id: unknown) => getPreview(id).devTools(),
     close(id: unknown) { if (active?.id === id) closeActive() },

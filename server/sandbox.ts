@@ -12,7 +12,8 @@ import { StringDecoder } from 'node:string_decoder'
 import { dataDirectory } from './data-directory.ts'
 import { THINKLING_BACKEND_PY, THINKLING_PY } from './ml-helpers.ts'
 import { readRunArtifacts } from './run-artifacts.ts'
-import type { WebSocket } from 'ws'
+import type { Container } from 'dockerode'
+import type { RawData, WebSocket } from 'ws'
 import type { RunArtifacts, WorkspaceFile } from '../src/domain.ts'
 import { ML_SANDBOX_ENVIRONMENT } from '../src/lib/plan-domains.ts'
 import { readProjectAssets } from './project-assets.ts'
@@ -21,11 +22,13 @@ import { isProjectEnvironment, projectRecipe, type PreparedProject, type Project
 import { PROJECT_STARTER, projectImage, readProjectStarter, type PreviewBuild } from './project-runtime.ts'
 import { legacyProjectEnvironments } from './project-compat.ts'
 import { mergeFiles } from '../src/lib/workspace-files.ts'
+import {
+  initializeWorkspace, listFiles, readWorkspaceMetadata, removeWorkspaceFiles, resolveWorkspacePath, safeId,
+  workspaceDirectory, WORKSPACE_ROOT,
+} from './workspace-files.ts'
 
 const DATA_DIR = path.resolve(dataDirectory())
-const WS_ROOT = path.join(DATA_DIR, 'workspaces')
 const PROJECT_ROOT = path.join(DATA_DIR, 'project-environments')
-fs.mkdirSync(WS_ROOT, { recursive: true })
 
 // The endpoint can change when Docker is installed or started. See reconnectDocker().
 export let { docker, endpoint: dockerEndpoint } = initialDocker()
@@ -42,7 +45,7 @@ export async function reconnectDocker() {
 // Stable Docker identifiers preserve existing images and containers after the rename.
 const LABEL = 'codenoms'
 const desktopNamespace = process.versions.electron
-  ? createHash('sha256').update(WS_ROOT).digest('hex').slice(0, 12)
+  ? createHash('sha256').update(WORKSPACE_ROOT).digest('hex').slice(0, 12)
   : null
 const containerLabel = desktopNamespace ? `codenoms.desktop.${desktopNamespace}` : LABEL
 const IDLE_MS = 20 * 60_000
@@ -347,128 +350,35 @@ export function ensureImage(lang: string, onProgress?: Progress): Promise<Sandbo
 
 // --------------------------------------------------------------- workspace files
 
-export function safeId(id: unknown) {
-  const s = String(id || '')
-  if (!/^[A-Za-z0-9_-]{1,80}$/.test(s)) throw new Error(t('Invalid workspace ID'))
-  return s
-}
-
-function wsDir(wsId) {
-  return path.join(WS_ROOT, safeId(wsId))
-}
-
-function metaFile(wsId) {
-  return path.join(WS_ROOT, `${safeId(wsId)}.json`)
-}
-
-export function readMeta(wsId) {
-  try {
-    return JSON.parse(fs.readFileSync(metaFile(wsId), 'utf8'))
-  } catch {
-    return null
-  }
-}
-
-function resolveInWs(wsId, rel) {
-  const base = wsDir(wsId)
-  const p = path.resolve(base, String(rel || '').replace(/^[/\\]+/, ''))
-  if (p !== base && !p.startsWith(base + path.sep)) throw new Error(t('Path is outside the workspace'))
-  return p
-}
-
-/** Write workspace files. Clear the directory first when reset is enabled. */
 export function seedWorkspace(wsId: string, files: WorkspaceFile[], { lang, reset = false }: { lang?: string; reset?: boolean } = {}) {
-  const dir = wsDir(wsId)
-  const fresh = !fs.existsSync(dir)
-  if (fresh || reset) {
+  return initializeWorkspace(wsId, () => {
     const authoredFiles = (files || []).filter((file) => file?.path)
-    const initialFiles = isProjectEnvironment(lang) ? mergeFiles(readProjectFiles(lang), authoredFiles) : authoredFiles
-    if (reset) fs.rmSync(dir, { recursive: true, force: true })
-    fs.mkdirSync(dir, { recursive: true })
-    for (const f of initialFiles) {
-      const p = resolveInWs(wsId, f.path)
-      fs.mkdirSync(path.dirname(p), { recursive: true })
-      fs.writeFileSync(p, f.content ?? '')
-    }
-  }
-  if (lang) fs.writeFileSync(metaFile(wsId), JSON.stringify({ lang, updatedAt: Date.now() }))
-  return fresh || reset
+    return isProjectEnvironment(lang) ? mergeFiles(readProjectFiles(lang), authoredFiles) : authoredFiles
+  }, { lang, reset })
 }
 
-const SKIP_DIRS = new Set(['node_modules', 'vendor', '.git', 'target', '__pycache__', 'obj', 'bin', '.idea', '.vscode'])
-/** Output left by manually running scripts in the terminal. */
-const TERMINAL_ARTIFACTS_DIR = '.thinkling'
-
-export function listFiles(wsId) {
-  const base = wsDir(wsId)
-  const out = []
-  const walk = (dir, depth) => {
-    if (depth > 8 || out.length > 800) return
-    let entries = []
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      if (dir === base && e.name === TERMINAL_ARTIFACTS_DIR) continue
-      const full = path.join(dir, e.name)
-      const rel = path.relative(base, full).split(path.sep).join('/')
-      if (e.isDirectory()) {
-        out.push({ path: rel, dir: true, skipped: SKIP_DIRS.has(e.name) })
-        if (!SKIP_DIRS.has(e.name)) walk(full, depth + 1)
-      } else if (e.isFile()) {
-        const st = fs.statSync(full)
-        out.push({ path: rel, dir: false, size: st.size, mtime: st.mtimeMs })
-      }
-    }
+export async function openWorkspace({ wsId, language, files, reset = false }: {
+  wsId: string
+  language: string
+  files: WorkspaceFile[]
+  reset?: boolean
+}, onProgress?: Progress) {
+  safeId(wsId)
+  const environment = await ensureImage(language, onProgress)
+  if (reset) {
+    await stopWorkspace(wsId)
+    // Keep the draft until its replacement container is running.
+    await startWorkspaceContainer(wsId, language, environment)
   }
-  walk(base, 0)
-  return out.sort((a, b) => a.path.localeCompare(b.path))
-}
-
-export function readFile(wsId, rel) {
-  const p = resolveInWs(wsId, rel)
-  const st = fs.statSync(p)
-  if (st.size > 1_000_000) throw new Error(t('File is too large to edit (>1 MB)'))
-  return { content: fs.readFileSync(p, 'utf8'), mtime: st.mtimeMs }
-}
-
-export function createFile(wsId, rel: unknown) {
-  if (typeof rel !== 'string' || !rel.trim() || /^[/\\]/.test(rel) || /[\x00<>:"|?*]/.test(rel)) {
-    throw new Error(t('Enter a valid relative file path'))
-  }
-  const normalized = rel.replaceAll('\\', '/')
-  if (normalized.split('/').some((part) => !part || part === '.' || part === '..')) {
-    throw new Error(t('Enter a valid relative file path'))
-  }
-  const p = resolveInWs(wsId, normalized)
-  fs.mkdirSync(path.dirname(p), { recursive: true })
-  try {
-    fs.writeFileSync(p, '', { flag: 'wx' })
-  } catch (err) {
-    if (err.code === 'EEXIST') throw new Error(t('A file or folder already exists at this path'))
-    throw err
-  }
-  return { mtime: fs.statSync(p).mtimeMs }
-}
-
-export function writeFile(wsId, rel, content) {
-  const p = resolveInWs(wsId, rel)
-  fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, content ?? '')
-  return { mtime: fs.statSync(p).mtimeMs }
-}
-
-export function deletePath(wsId, rel) {
-  const p = resolveInWs(wsId, rel)
-  if (p === wsDir(wsId)) throw new Error(t('Cannot delete the workspace root'))
-  fs.rmSync(p, { recursive: true, force: true })
+  const seeded = seedWorkspace(wsId, files, { lang: language, reset })
+  if (!reset) await startWorkspaceContainer(wsId, language, environment)
+  return { seeded, env: environment.label, scriptCommand: environment.scriptCommand, files: listFiles(wsId) }
 }
 
 // --------------------------------------------------------------- kontenery
 
 const lastUsed = new Map()
+const startingContainers = new Map<string, { image: string; container: Promise<Container> }>()
 
 function containerName(wsId) {
   const prefix = desktopNamespace ? `codenoms-desktop-${desktopNamespace}` : 'codenoms'
@@ -476,14 +386,31 @@ function containerName(wsId) {
 }
 
 export async function ensureContainer(wsId: string, lang: string, onProgress?: Progress) {
-  const env = await ensureImage(lang, onProgress)
+  const environment = await ensureImage(lang, onProgress)
+  return startWorkspaceContainer(wsId, lang, environment)
+}
+
+async function startWorkspaceContainer(wsId: string, language: string, environment: SandboxEnvironment): Promise<Container> {
   const name = containerName(wsId)
   lastUsed.set(name, Date.now())
+  const starting = startingContainers.get(name)
+  if (starting) {
+    if (starting.image === environment.image) return starting.container
+    await starting.container.catch(() => {})
+    return startWorkspaceContainer(wsId, language, environment)
+  }
+
+  const container = openContainer(name, wsId, language, environment).finally(() => startingContainers.delete(name))
+  startingContainers.set(name, { image: environment.image, container })
+  return container
+}
+
+async function openContainer(name: string, wsId: string, language: string, environment: SandboxEnvironment) {
   const existing = docker.getContainer(name)
   try {
     const info = await existing.inspect()
     // Recreate containers from before the switch to unprivileged execution.
-    if (info.Config.Image !== env.image || info.Config.Labels?.['codenoms.hardened'] !== '1') {
+    if (info.Config.Image !== environment.image || info.Config.Labels?.['codenoms.hardened'] !== '1') {
       await existing.remove({ force: true })
     } else {
       if (!info.State.Running) await existing.start()
@@ -492,10 +419,11 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
   } catch {
     /* The container does not exist. */
   }
-  fs.mkdirSync(wsDir(wsId), { recursive: true })
-  const c = await docker.createContainer({
+  fs.mkdirSync(workspaceDirectory(wsId), { recursive: true })
+  const memory = (environment.memoryMb || 1024) * 1024 * 1024
+  const container = await docker.createContainer({
     name,
-    Image: env.image,
+    Image: environment.image,
     Cmd: ['sleep', 'infinity'],
     WorkingDir: '/workspace',
     Tty: false,
@@ -504,12 +432,12 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
     Env: ['TERM=xterm-256color', `HOME=${SANDBOX_HOME}`],
     HostConfig: {
       Mounts: [
-        { Type: 'bind', Source: wsDir(wsId), Target: '/workspace' },
-        ...dependencyMounts(lang, env.dependencyDirectory),
+        { Type: 'bind', Source: workspaceDirectory(wsId), Target: '/workspace' },
+        ...dependencyMounts(language, environment.dependencyDirectory),
       ],
       NetworkMode: 'none',
-      Memory: (env.memoryMb || 1024) * 1024 * 1024,
-      MemorySwap: (env.memoryMb || 1024) * 1024 * 1024,
+      Memory: memory,
+      MemorySwap: memory,
       NanoCpus: 2_000_000_000,
       PidsLimit: 512,
       CapDrop: ['ALL'],
@@ -517,8 +445,8 @@ export async function ensureContainer(wsId: string, lang: string, onProgress?: P
       AutoRemove: true,
     },
   })
-  await c.start()
-  return c
+  await container.start()
+  return container
 }
 
 /** Run a command without a TTY, with a timeout. */
@@ -543,7 +471,7 @@ export async function execIn(wsId: string, lang: string, cmd: string, {
 }
 
 export async function buildProjectWorkspace(wsId: string): Promise<ProjectBuild> {
-  const environment = readMeta(wsId)?.lang
+  const environment = readWorkspaceMetadata(wsId)?.lang
   const preview = envFor(environment)?.preview
   if (!preview) throw new Error(t('Workspace does not exist'))
   const status = await dockerStatus()
@@ -572,14 +500,12 @@ export async function buildProjectWorkspace(wsId: string): Promise<ProjectBuild>
 
 async function inTemporaryProject<T>(environment: string, files: WorkspaceFile[], run: (wsId: string) => Promise<T>): Promise<T> {
   const wsId = `project-check-${randomUUID()}`
-  const dir = wsDir(wsId)
   try {
     seedWorkspace(wsId, files, { lang: environment })
     return await run(wsId)
   } finally {
     await stopWorkspace(wsId)
-    fs.rmSync(dir, { recursive: true, force: true })
-    fs.rmSync(metaFile(wsId), { force: true })
+    removeWorkspaceFiles(wsId)
   }
 }
 
@@ -619,9 +545,19 @@ async function execute(c: Awaited<ReturnType<typeof ensureContainer>>, cmd: stri
 
 /** Connect an interactive shell to a WebSocket. */
 export async function attachShell(wsId: string, ws: WebSocket) {
-  const meta = readMeta(wsId)
+  const meta = readWorkspaceMetadata(wsId)
   if (!meta?.lang) throw new Error(t('Workspace does not exist'))
+
+  // The WebSocket may receive input while Docker is still opening the shell.
+  const pendingMessages: RawData[] = []
+  let forwardMessage: ((message: RawData) => void) | undefined
+  ws.on('message', (message) => {
+    if (forwardMessage) forwardMessage(message)
+    else if (pendingMessages.length < 100) pendingMessages.push(message)
+  })
+
   const c = await ensureContainer(wsId, meta.lang)
+  if (ws.readyState !== 1) return
   const exec = await c.exec({
     Cmd: ['bash', '-i'],
     AttachStdin: true,
@@ -632,13 +568,24 @@ export async function attachShell(wsId: string, ws: WebSocket) {
     Env: ['TERM=xterm-256color'],
   })
   const stream = await exec.start({ hijack: true, stdin: true, Tty: true })
+  function closeShell() {
+    try {
+      stream.write('exit\n')
+      stream.end()
+    } catch {}
+  }
+  if (ws.readyState !== 1) {
+    closeShell()
+    return
+  }
+
   const dec = new StringDecoder('utf8')
   stream.on('data', (d) => {
     lastUsed.set(containerName(wsId), Date.now())
     if (ws.readyState === 1) ws.send(dec.write(d))
   })
   stream.on('end', () => ws.readyState === 1 && ws.close())
-  ws.on('message', (raw) => {
+  forwardMessage = (raw) => {
     let msg
     try {
       msg = JSON.parse(raw.toString())
@@ -647,18 +594,16 @@ export async function attachShell(wsId: string, ws: WebSocket) {
     }
     if (msg.t === 'i' && typeof msg.d === 'string') stream.write(msg.d)
     else if (msg.t === 'r' && msg.c > 0 && msg.r > 0) exec.resize({ h: msg.r, w: msg.c }).catch(() => {})
-  })
-  ws.on('close', () => {
-    try {
-      stream.write('exit\n')
-      stream.end()
-    } catch {}
-  })
+  }
+  ws.once('close', closeShell)
+  for (const message of pendingMessages.splice(0)) forwardMessage(message)
 }
 
 export async function stopWorkspace(wsId) {
+  const name = containerName(wsId)
+  await startingContainers.get(name)?.container.catch(() => {})
   try {
-    await docker.getContainer(containerName(wsId)).remove({ force: true })
+    await docker.getContainer(name).remove({ force: true })
   } catch {}
 }
 
@@ -707,6 +652,13 @@ export function parseTestOutput(output, exitCode) {
   return { results, compileError, logs: [{ level: 'log', text: output }], exitCode }
 }
 
+export async function runWorkspaceCommand(wsId: string, command: string, { parse, artifacts }: { parse?: boolean; artifacts?: boolean }) {
+  const metadata = readWorkspaceMetadata(wsId)
+  if (!metadata?.lang) throw new Error(t('Workspace does not exist'))
+  const run = await execIn(wsId, metadata.lang, command, { timeoutSec: 90, artifacts })
+  return parse ? { ...run, ...parseTestOutput(run.output, run.exitCode) } : run
+}
+
 async function runWorkspaceTests(wsId: string, environment: string, command: string, onProgress?: Progress) {
   const { output, exitCode, timedOut } = await execIn(wsId, environment, command, { timeoutSec: 90, onProgress })
   return { ...parseTestOutput(output, exitCode), timedOut }
@@ -721,7 +673,7 @@ export async function verifyRun({ language, files, testCommand, onProgress }) {
   const verifyWs = `verify-${lang}`
   const sub = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
   seedWorkspace(verifyWs, [], { lang })
-  const subDir = resolveInWs(verifyWs, sub)
+  const subDir = resolveWorkspacePath(verifyWs, sub)
   fs.mkdirSync(subDir, { recursive: true })
   for (const f of files || []) {
     const p = path.resolve(subDir, f.path.replace(/^[/\\]+/, ''))
