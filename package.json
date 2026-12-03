@@ -2,7 +2,7 @@
   "name": "thinkling",
   "version": "0.1.5",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "author": {
     "name": "Thinkling",
     "email": "support@thinkling.org"

@@ -327,6 +327,5 @@ requests are welcome.
 
 ## License
 
-Thinkling is free and open source under the [Apache License 2.0](LICENSE). You may use, modify and distribute it,
-including commercially, as long as you keep the copyright and license notices (see [NOTICE](NOTICE)).
-The license does not grant rights to the project's name or logo.
+Thinkling is free and open source under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`). See [NOTICE](NOTICE) for copyright information. Rights to the project's name and logo are reserved.

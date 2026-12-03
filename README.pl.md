@@ -321,6 +321,5 @@ Thinkling stworzył [Konrad Ciurkiewicz](https://github.com/konradciurkiewicz). 
 
 ## Licencja
 
-Thinkling jest darmowe i otwarte, na licencji [Apache License 2.0](LICENSE). Możesz go używać, zmieniać i rozpowszechniać,
-także komercyjnie, pod warunkiem zachowania informacji o prawach autorskich i licencji (zob. [NOTICE](NOTICE)).
-Licencja nie obejmuje praw do nazwy ani logo projektu.
+Thinkling ma otwarty kod źródłowy udostępniany na warunkach [GNU Affero General Public License w wersji 3](LICENSE)
+(`AGPL-3.0-only`). Informacje o prawach autorskich znajdują się w pliku [NOTICE](NOTICE). Prawa do nazwy i logo projektu są zastrzeżone.
