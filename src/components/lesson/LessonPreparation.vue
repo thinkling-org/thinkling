@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { t, uiLocale } from '../../lib/i18n.ts'
+import { t } from '../../lib/i18n.ts'
 import { computed } from 'vue'
+import type { LessonGeneration } from '../../domain.ts'
 import Gem from '../Gem.vue'
-import { UiButton, UiCard, UiSpinner } from '../ui/index.ts'
+import { UiButton, UiCard, UiProgress } from '../ui/index.ts'
 
-const props = defineProps({
-  loading: Boolean,
-  title: { type: String, default: '' },
-  providerName: { type: String, required: true },
-  generation: { type: Object, default: null },
-  moduleIndex: { type: Number, default: 0 },
-  error: { type: String, default: '' },
-})
-const emit = defineEmits(['retry'])
+const { loading, title, providerName, generation, moduleIndex = 0, error } = defineProps<{
+  loading: boolean
+  title?: string
+  providerName: string
+  generation?: LessonGeneration
+  moduleIndex?: number
+  error?: string
+}>()
+const emit = defineEmits<{ retry: [] }>()
 
 const tips = [
   t('After the example, try it yourself with a hint and no grade.'),
@@ -21,14 +22,18 @@ const tips = [
   t('Enter checks the answer or continues. Keys 1–4 select an answer.'),
 ]
 const tip = tips[Math.floor(Math.random() * tips.length)]
-const progress = computed(() => {
-  const generation = props.generation
-  if (generation?.stage === 'building') return t('Preparing the environment (one-time setup)…')
-  if (generation?.stage === 'validating') return t('Running tests against the reference solution…')
-  if (generation?.stage === 'fixing') return t('A test failed. {0} is fixing the exercise…', [props.providerName])
-  const characters = (generation?.chars || 0).toLocaleString(uiLocale())
-  const seconds = Math.round((generation?.elapsed || 0) / 1000)
-  return t('{0} characters · {1} s', [characters, seconds])
+const heading = computed(() => t('{0} is preparing your lesson', [providerName]))
+const status = computed(() => {
+  switch (generation?.stage) {
+    case 'building': return t('Preparing the environment…')
+    case 'generating': return generation.elapsed >= 30_000
+      ? t('Still generating the lesson. This can take a few minutes.')
+      : t('Generating lesson content…')
+    case 'preparing': return t('Preparing the exercises…')
+    case 'validating': return t('Running tests against the reference solution…')
+    case 'fixing': return t('A test failed. {0} is fixing the exercise…', [providerName])
+    default: return t('Checking the lesson environment…')
+  }
 })
 </script>
 
@@ -36,12 +41,12 @@ const progress = computed(() => {
   <main class="preparation">
     <UiCard v-if="loading" class="status-card">
       <Gem :index="moduleIndex" :size="72" glow />
-      <h1>{{ t('{0} is preparing your lesson', [providerName]) }}</h1>
+      <h1>{{ heading }}</h1>
       <p v-if="title" class="lesson-title">{{ title }}</p>
-      <div class="generation" role="status">
-        <UiSpinner size="sm" />
-        <div>
-          <span>{{ progress }}</span>
+      <div class="generation">
+        <UiProgress class="generation-progress" :label="heading" />
+        <div role="status">
+          <strong>{{ status }}</strong>
           <code v-if="generation?.stage === 'building' && generation.stageMsg">{{ generation.stageMsg }}</code>
         </div>
       </div>
@@ -83,18 +88,21 @@ const progress = computed(() => {
   line-height: 1.55;
 }
 .generation {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: var(--space-3);
-  max-width: 100%;
-  padding: 10px 14px;
+  width: 100%;
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-deep);
-  text-align: start;
+  line-height: 1.4;
+}
+.generation-progress {
+  height: 8px;
 }
 .generation code {
   display: block;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;

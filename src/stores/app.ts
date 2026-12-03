@@ -13,7 +13,7 @@ import { sandbox } from '../lib/sandbox.ts'
 import { usesProjectPreview, usesSandbox } from '../lib/project-exercise.ts'
 import { projectRuntime, type PreparedProject, type ProjectRecipe } from '../lib/project-recipe.ts'
 import type {
-  AppStatus, CachedLesson, FlashcardText, LessonContent, LessonKind, LessonLocation,
+  AppStatus, CachedLesson, FlashcardText, LessonContent, LessonGeneration, LessonKind, LessonLocation,
   PersistedState, Plan, PlanPreview, Profile, ProviderId, Rating, Runtime, SandboxStatus,
 } from '../domain.ts'
 
@@ -65,7 +65,7 @@ interface AppState extends PersistedState {
     error: string | null
     mode: 'plan' | 'refinePlan'
   }
-  lessonGen: Record<string, { chars: number; elapsed: number; error: string | null; stage?: string; stageMsg?: string }>
+  lessonGen: Record<string, LessonGeneration>
 }
 
 export const useApp = defineStore('app', {
@@ -76,7 +76,7 @@ export const useApp = defineStore('app', {
     status: null, // /api/status
     docker: null, // /api/sandbox/status
     gen: { status: 'idle', chars: 0, elapsed: 0, partial: null, error: null, mode: 'plan' },
-    lessonGen: {}, // lessonId -> { chars, elapsed, error }
+    lessonGen: {},
   }),
 
   getters: {
@@ -308,7 +308,7 @@ export const useApp = defineStore('app', {
         && (!usesProjectPreview(exercise.runtime) || (!!window.thinklingProjectPreview && !!this.docker?.available)))
       if (!exercisesToVerify.length) return lesson
 
-      this.lessonGen[id] = { chars: 0, elapsed: 0, error: null, ...(this.lessonGen[id] || {}), stage: 'validating' }
+      this.lessonGen[id] = { elapsed: 0, error: null, stage: 'validating' }
       const { verifyExercise } = await import('../lib/validate.ts')
       for (const exercise of exercisesToVerify) {
         if (this.plan !== plan) throw new Error(t('Lesson not found'))
@@ -376,7 +376,7 @@ export const useApp = defineStore('app', {
       background: boolean
     }): Promise<CachedLesson> {
       const { id, kind, moduleIndex, lessonIndex } = lesson
-      this.lessonGen[id] = { chars: 0, elapsed: 0, error: null }
+      this.lessonGen[id] = { elapsed: 0, error: null, stage: 'checking' }
       const prefetchedRuntime = background && this.lessonPrefersDocker(id) ? this.runtimeFor(environment) : null
 
       if (!this.docker?.available) await this.refreshStatus()
@@ -389,18 +389,20 @@ export const useApp = defineStore('app', {
         Object.assign(this.lessonGen[id], { stage: 'building', stageMsg: recipe.initializer })
         prepared = await sandbox.prepareProject(recipe, plan.createdAt)
         if (this.plan !== plan) throw new Error(t('Lesson not found'))
-        Object.assign(this.lessonGen[id], { stage: undefined, stageMsg: undefined })
         runtime = projectRuntime(recipe)
       }
 
+      Object.assign(this.lessonGen[id], { stage: 'generating', stageMsg: undefined })
       const data = await ai<LessonContent>('lesson', {
         profile: this.profile, plan, moduleIndex, lessonIndex, weakSpots: this.weakSpots, runtime,
         ...(prepared && { project: prepared }),
       }, {
-        onProgress: ({ chars, elapsed }) => {
-          if (this.plan === plan) Object.assign(this.lessonGen[id], { chars, elapsed })
+        onProgress: ({ elapsed }) => {
+          if (this.plan === plan && elapsed !== undefined) this.lessonGen[id].elapsed = elapsed
         },
       })
+      if (this.plan !== plan) throw new Error(t('Lesson not found'))
+      this.lessonGen[id].stage = 'preparing'
       const content = await prepareLessonContent(data, { id, kind, language: plan.language, runtime, environment, project: prepared })
       if (this.plan !== plan) throw new Error(t('Lesson not found'))
 

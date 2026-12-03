@@ -80,6 +80,40 @@ async function click(wrapper: VueWrapper, label: string) {
 }
 
 describe('guided learning loop', () => {
+  it('shows the active preparation stage during a long wait for Codex', async () => {
+    configureLocale(() => 'pl')
+    app.settings.provider = 'codex'
+    const pending = Promise.withResolvers<typeof app.lessons.lesson>()
+    vi.mocked(app.ensureLesson).mockReturnValue(pending.promise)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/lesson/:id', component: LessonView }] })
+    await router.push('/lesson/lesson')
+    const wrapper = mount(LessonView, { global: { plugins: [pinia, router] } })
+
+    const indicator = wrapper.get('[role="progressbar"]')
+    const status = wrapper.get('.generation [role="status"]')
+    expect(indicator.attributes('aria-label')).toBe('Codex przygotowuje lekcję')
+    expect(indicator.attributes('aria-valuenow')).toBeUndefined()
+    expect(status.text()).toContain('Sprawdzanie środowiska lekcji…')
+
+    app.lessonGen.lesson = { stage: 'building', stageMsg: 'npm create vue', elapsed: 0, error: null }
+    await flushPromises()
+    expect(status.text()).toContain('Przygotowywanie środowiska…')
+    expect(status.get('code').text()).toBe('npm create vue')
+
+    app.lessonGen.lesson.stage = 'generating'
+    await flushPromises()
+    expect(status.text()).toBe('Generowanie treści lekcji…')
+    app.lessonGen.lesson.elapsed = 118_000
+    await flushPromises()
+    expect(status.text()).toBe('Przygotowanie lekcji trwa. Może zająć kilka minut.')
+    expect(indicator.attributes('aria-valuenow')).toBeUndefined()
+
+    pending.resolve(app.lessons.lesson)
+    await flushPromises()
+    expect(wrapper.find('.generation').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Return values.')
+  })
+
   it('labels the transition from a knowledge card to the project editor', async () => {
     const [learn, , practice, modify, , check] = app.lessons.lesson.exercises
     app.lessons.lesson.exercises = [learn, ...[practice, modify, check].map((exercise) => ({ ...exercise, runtime: 'project' as const }))]

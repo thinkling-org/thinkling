@@ -314,6 +314,13 @@ export interface CachedLesson extends LessonContent {
   projectRecipe?: string
 }
 
+export interface LessonGeneration {
+  stage: 'checking' | 'building' | 'generating' | 'preparing' | 'validating' | 'fixing'
+  stageMsg?: string
+  elapsed: number
+  error: string | null
+}
+
 export interface ProviderPreference {
   model: string
   effort: string

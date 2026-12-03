@@ -3,7 +3,7 @@
 <h1 align="center">Thinkling</h1>
 
 <p align="center">
-  <strong>Ucz się programować krótkimi lekcjami z grywalizacją, które przygotowuje AI z Twojej subskrypcji.</strong>
+  <strong>Ucz się programowania w krótkich lekcjach dopasowanych do Twojego poziomu.</strong>
 </p>
 
 <p align="center">
@@ -13,13 +13,14 @@
   <a href="README.md">English</a> · <strong>Polski</strong>
 </p>
 
-Thinkling to darmowa aplikacja open source, która zamienia **Claude Code** albo **Codex** w osobistego
-nauczyciela programowania. Opisujesz, co już umiesz i czego chcesz się nauczyć, a Thinkling układa dla Ciebie
-kurs: moduły, lekcje, ćwiczenia i ocenę poziomu. Uczysz się w krótkich sesjach z XP, seriami dni i fiszkami,
-piszesz prawdziwy kod w edytorze znanym z VS Code i dostajesz informację zwrotną do każdej odpowiedzi.
+Thinkling to darmowa aplikacja z otwartym kodem źródłowym. Napisz, co już umiesz i czego chcesz się nauczyć,
+a Thinkling ułoży dla Ciebie kurs z lekcjami i ćwiczeniami. Kod piszesz w Monaco, edytorze używanym w VS Code.
+Po każdej odpowiedzi dowiadujesz się, co poszło dobrze i co możesz poprawić. W trakcie nauki zdobywasz punkty
+doświadczenia (XP), widzisz, ile dni z rzędu się uczysz, i powtarzasz materiał z fiszkami.
 
-Plan, postępy i pliki projektów są zapisywane na Twoim komputerze. Thinkling korzysta z zalogowanego
-**Claude Code lub Codex CLI**, żeby generować lekcje i dawać wskazówki w ramach Twojej subskrypcji AI.
+Thinkling zapisuje plan nauki, postępy i pliki projektów na Twoim komputerze. Do tworzenia lekcji i udzielania
+wskazówek korzysta z **Claude Code** lub **Codex CLI**. W wybranym narzędziu zaloguj się na konto z aktywną
+subskrypcją.
 
 ![Ćwiczenie Vue w Thinkling z plikami projektu, edytorem Monaco i podglądem listy lektur w Chromium](docs/screenshots/vue-workspace.png)
 

@@ -242,7 +242,7 @@ const wide = computed(() => phase.value === 'play' && exercise.value?.type === '
   <div class="lesson" :class="{ wide, tracing: showTrace, comparing: !!comparisonVariant, 'wide-visualization': phase === 'play' && wideVisualization && !showTrace, 'ask-open': drawerOpen }">
     <header class="lesson-header">
       <UiIconButton icon="x" size="lg" variant="outlined" :stroke="2.8" :label="t('Close lesson')" @click="close" />
-      <div class="lesson-progress">
+      <div v-if="phase !== 'loading' && phase !== 'error'" class="lesson-progress">
         <div v-if="phase === 'play'" class="progress-label">
           <span class="lesson-name">{{ meta?.title }}</span>
           <span class="count">{{ exerciseIndex + 1 }} / {{ exercises.length }}</span>
